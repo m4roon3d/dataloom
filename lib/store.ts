@@ -3,6 +3,7 @@ import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { parseDDL } from "./ddl";
 import { SAMPLE_SCHEMAS } from "./samples";
+import type { ThemeId } from "./themes";
 import type { Dialect, QueryHistoryItem, Snippet, Table } from "./types";
 
 export type ModuleId = "studio" | "sql" | "profiler" | "arena";
@@ -135,6 +136,7 @@ interface SettingsState {
   apiKey: string;
   model: string;
   useServerRoute: boolean;
+  theme: ThemeId;
   settingsOpen: boolean;
   paletteOpen: boolean;
   set: (p: Partial<Omit<SettingsState, "set">>) => void;
@@ -148,6 +150,7 @@ export const useSettings = create<SettingsState>()(
       apiKey: "",
       model: "gpt-4o-mini",
       useServerRoute: false,
+      theme: "midnight",
       settingsOpen: false,
       paletteOpen: false,
       set: (p) => set(p),
@@ -156,7 +159,7 @@ export const useSettings = create<SettingsState>()(
       name: "dataloom-settings",
       storage: createJSONStorage(() => localStorage),
       skipHydration: true,
-      partialize: (s) => ({ aiMode: s.aiMode, baseUrl: s.baseUrl, apiKey: s.apiKey, model: s.model, useServerRoute: s.useServerRoute }),
+      partialize: (s) => ({ aiMode: s.aiMode, baseUrl: s.baseUrl, apiKey: s.apiKey, model: s.model, useServerRoute: s.useServerRoute, theme: s.theme }),
     },
   ),
 );

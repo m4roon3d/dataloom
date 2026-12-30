@@ -7,13 +7,15 @@ import { EditorView } from "@codemirror/view";
 import CodeMirror from "@uiw/react-codemirror";
 import { useMemo } from "react";
 import type { Dialect } from "@/lib/types";
+import { useResolvedTheme } from "./AppShell";
+import { isLightTheme } from "@/lib/themes";
 
 const DIALECT_MAP: Partial<Record<Dialect, SQLDialect>> = { postgres: PostgreSQL, tsql: MSSQL };
 
 const theme = EditorView.theme({
   "&": { backgroundColor: "transparent" },
-  ".cm-content": { caretColor: "#22d3ee" },
-  ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": { backgroundColor: "rgba(34,211,238,.18) !important" },
+  ".cm-content": { caretColor: "var(--color-cyan-400)" },
+  ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": { backgroundColor: "color-mix(in srgb, var(--color-cyan-400) 22%, transparent) !important" },
 });
 
 export default function CodeEditor({
@@ -37,6 +39,7 @@ export default function CodeEditor({
   minHeight?: string;
   onRun?: () => void;
 }) {
+  const light = isLightTheme(useResolvedTheme());
   const extensions = useMemo(() => {
     const ext = [theme, EditorView.lineWrapping];
     if (language === "sql") ext.push(sql({ dialect: (dialect && DIALECT_MAP[dialect]) || StandardSQL, schema, upperCaseKeywords: true }));
@@ -62,7 +65,7 @@ export default function CodeEditor({
     <CodeMirror
       value={value}
       onChange={onChange}
-      theme={oneDark}
+      theme={light ? "light" : oneDark}
       extensions={extensions}
       readOnly={readOnly}
       editable={!readOnly}

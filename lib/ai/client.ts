@@ -19,6 +19,39 @@ export interface ChatMessage {
 
 const IS_STATIC = process.env.NEXT_PUBLIC_STATIC_EXPORT === "1";
 
+export class AiError extends Error {
+  constructor(public status: number, detail: string) {
+    super(`AI endpoint returned ${status}: ${detail}`);
+  }
+}
+
+/** Pull the human-readable message out of OpenAI- or Gemini-style error bodies. */
+function readError(text: string): string {
+  try {
+    let j = JSON.parse(text);
+    if (Array.isArray(j)) j = j[0];
+    const m = j?.error?.message ?? j?.message ?? j?.error;
+    if (typeof m === "string") return m;
+  } catch {
+    /* not JSON */
+  }
+  return text.slice(0, 300);
+}
+
+/** Models the configured endpoint offers (OpenAI-compatible GET /models), chat models first. */
+export async function listModels(): Promise<string[]> {
+  const s = useSettings.getState();
+  const res = await fetch(`${s.baseUrl.replace(/\/+$/, "")}/models`, { headers: s.apiKey ? { authorization: `Bearer ${s.apiKey}` } : {} });
+  const text = await res.text();
+  if (!res.ok) throw new AiError(res.status, readError(text));
+  const json = JSON.parse(text);
+  const ids: string[] = (json.data ?? json.models ?? []).map((m: { id?: string; name?: string }) => String(m.id ?? m.name ?? "").replace(/^models\//, "")).filter(Boolean);
+  const skip = /embed|tts|image|imagen|veo|audio|aqa|learnlm|robotics|live|computer-use|transcribe|whisper|dall-e|moderation|search|realtime|guard|lyria|native/i;
+  const chatIds = ids.filter((id) => !skip.test(id));
+  const rank = (id: string) => (/flash/.test(id) && !/lite|preview|exp/.test(id) ? 0 : /mini|flash|haiku|small/.test(id) ? 1 : 2);
+  return [...new Set(chatIds)].sort((a, b) => rank(a) - rank(b) || b.localeCompare(a, undefined, { numeric: true }));
+}
+
 export function schemaContext(tables: Table[], maxRows = 2): string {
   return tables
     .map((t) => {
@@ -49,7 +82,7 @@ export async function chat(messages: ChatMessage[], opts: { temperature?: number
     });
   }
   const text = await res.text();
-  if (!res.ok) throw new Error(`AI endpoint returned ${res.status}: ${text.slice(0, 300)}`);
+  if (!res.ok) throw new AiError(res.status, readError(text));
   const json = JSON.parse(text);
   const content = json.choices?.[0]?.message?.content ?? json.content ?? "";
   if (!content) throw new Error("The AI endpoint returned an empty answer.");

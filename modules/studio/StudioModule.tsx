@@ -33,9 +33,9 @@ function Canvas({ mode }: { mode: "er" | "lineage" }) {
   };
   return (
     <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} onNodeClick={onNodeClick} onPaneClick={() => setSelected(null)} fitView minZoom={0.15} maxZoom={1.6} nodesConnectable={false} proOptions={{ hideAttribution: true }}>
-      <Background variant={BackgroundVariant.Dots} gap={22} size={1} color="#1e252e" />
+      <Background variant={BackgroundVariant.Dots} gap={22} size={1} color="var(--dot)" />
       <Controls showInteractive={false} position="bottom-left" />
-      <MiniMap pannable zoomable className="!hidden lg:!block" nodeColor={(n) => (n.type === "snippet" ? "#7c3aed" : (n.data as { role?: string }).role === "selected" ? "#22d3ee" : "#2a323d")} maskColor="rgba(7,9,12,.7)" />
+      <MiniMap pannable zoomable className="!hidden lg:!block" nodeColor={(n) => (n.type === "snippet" ? "var(--snippet)" : (n.data as { role?: string }).role === "selected" ? "var(--color-cyan-400)" : "var(--color-ink-600)")} maskColor="color-mix(in srgb, var(--color-ink-950) 70%, transparent)" />
     </ReactFlow>
   );
 }

@@ -1,9 +1,10 @@
 "use client";
-import { Command, Database, Network, ScanSearch, Settings, Sparkles, Swords, Table2 } from "lucide-react";
+import { Command, Database, Moon, Network, ScanSearch, Settings, Sparkles, Sun, Swords, Table2 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { useRuntime, useSettings, useWorkspace } from "@/lib/store";
+import { isLightTheme, resolveTheme, THEMES } from "@/lib/themes";
 import { DIALECTS, type Dialect } from "@/lib/types";
 import CommandPalette from "./CommandPalette";
 import DuckSync from "./DuckSync";
@@ -85,9 +86,9 @@ function Sidebar() {
 export function Logo({ size = 28 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden>
-      <rect width="64" height="64" rx="14" fill="#10141a" stroke="#1e252e" />
-      <path d="M16 22h32M16 32h32M16 42h32" stroke="#22d3ee" strokeWidth="5" strokeLinecap="round" />
-      <path d="M26 15v4.5M26 24.5v5M26 34.5v5M26 44.5v4.5M38 15v14.5M38 34.5v14.5" stroke="#34d399" strokeWidth="5" strokeLinecap="round" />
+      <rect width="64" height="64" rx="14" style={{ fill: "var(--color-ink-850)", stroke: "var(--color-ink-700)" }} />
+      <path d="M16 22h32M16 32h32M16 42h32" style={{ stroke: "var(--color-cyan-400)" }} strokeWidth="5" strokeLinecap="round" />
+      <path d="M26 15v4.5M26 24.5v5M26 34.5v5M26 44.5v4.5M38 15v14.5M38 34.5v14.5" style={{ stroke: "var(--color-emerald-400)" }} strokeWidth="5" strokeLinecap="round" />
     </svg>
   );
 }
@@ -141,6 +142,7 @@ function TopBar() {
           <span className={cx("size-1.5 rounded-full", aiMode === "demo" ? "bg-amber-400" : "bg-emerald-400")} />
           {aiMode === "demo" ? "Demo AI" : "Live AI"}
         </button>
+        <ThemeToggle />
         <button onClick={() => set({ paletteOpen: true })} className="inline-flex h-8 items-center gap-2 rounded-lg border border-ink-600 bg-ink-800 px-2.5 text-xs text-zinc-400 hover:text-zinc-200" aria-label="Open command palette">
           <Command className="size-3.5" />
           <span className="hidden lg:inline">Commands</span>
@@ -154,6 +156,46 @@ function TopBar() {
       </div>
     </header>
   );
+}
+
+export function useResolvedTheme() {
+  const theme = useSettings((s) => s.theme);
+  const [prefersDark, setPrefersDark] = useState(true);
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    setPrefersDark(mq.matches);
+    const on = (e: MediaQueryListEvent) => setPrefersDark(e.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  return resolveTheme(theme, prefersDark);
+}
+
+function ThemeToggle() {
+  const resolved = useResolvedTheme();
+  const light = isLightTheme(resolved);
+  return (
+    <button
+      onClick={() => useSettings.getState().set({ theme: light ? "midnight" : "paper" })}
+      className="inline-flex size-8 items-center justify-center rounded-lg border border-ink-600 bg-ink-800 text-zinc-400 hover:text-zinc-200"
+      aria-label={light ? "Switch to dark mode" : "Switch to light mode"}
+      title={light ? "Dark mode" : "Light mode"}
+    >
+      {light ? <Moon className="size-4" /> : <Sun className="size-4" />}
+    </button>
+  );
+}
+
+function ThemeApplier() {
+  const resolved = useResolvedTheme();
+  useEffect(() => {
+    const el = document.documentElement;
+    el.dataset.theme = resolved;
+    el.style.colorScheme = isLightTheme(resolved) ? "light" : "dark";
+    const bg = THEMES.find((t) => t.id === resolved)?.swatch[0];
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", bg ?? "#07090c");
+  }, [resolved]);
+  return null;
 }
 
 function BottomNav() {
@@ -212,6 +254,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="flex h-dvh overflow-hidden">
       <DuckSync />
+      <ThemeApplier />
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar />

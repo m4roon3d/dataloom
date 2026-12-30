@@ -62,7 +62,7 @@ export function buildGraph(tables: Table[], snippets: Snippet[], selected: strin
       if (!c.fk || !tables.some((x) => x.name === c.fk!.table)) continue;
       const parent = c.fk.table;
       const lit = selected && (t.name === selected || parent === selected || (up.has(parent) && (up.has(t.name) || t.name === selected)) || (down.has(t.name) && (down.has(parent) || parent === selected)));
-      const color = !selected ? "#3f4a57" : lit ? (down.has(t.name) && parent !== selected ? "#34d399" : t.name === selected || up.has(parent) ? "#22d3ee" : "#34d399") : "#1e252e";
+      const color = !selected ? "var(--edge)" : lit ? (down.has(t.name) && parent !== selected ? "var(--color-emerald-400)" : t.name === selected || up.has(parent) ? "var(--color-cyan-400)" : "var(--color-emerald-400)") : "var(--edge-dim)";
       edges.push({
         id: `${t.name}.${c.name}->${parent}`,
         source: t.name,
@@ -74,8 +74,8 @@ export function buildGraph(tables: Table[], snippets: Snippet[], selected: strin
         style: { stroke: color, strokeWidth: lit ? 2 : 1.4, strokeDasharray: c.fk.inferred ? "5 4" : undefined },
         markerStart: { type: MarkerType.ArrowClosed, color, width: 14, height: 14 },
         label: lit ? c.name : undefined,
-        labelStyle: { fill: "#a1a1aa", fontSize: 10, fontFamily: "var(--font-mono)" },
-        labelBgStyle: { fill: "#0c0f14" },
+        labelStyle: { fill: "var(--color-zinc-400)", fontSize: 10, fontFamily: "var(--font-mono)" },
+        labelBgStyle: { fill: "var(--color-ink-900)" },
       });
     }
   }
@@ -90,7 +90,7 @@ export function buildGraph(tables: Table[], snippets: Snippet[], selected: strin
       y += 96;
       for (const src of srcs) {
         const lit = role === "downstream";
-        edges.push({ id: `${src}->snip:${s.id}`, source: src, sourceHandle: "out", target: "snip:" + s.id, targetHandle: "in", type: "default", animated: lit, style: { stroke: lit ? "#34d399" : selected ? "#1e252e" : "#7c3aed", strokeWidth: 1.4, strokeDasharray: "4 4" }, markerEnd: { type: MarkerType.ArrowClosed, color: lit ? "#34d399" : "#7c3aed" } });
+        edges.push({ id: `${src}->snip:${s.id}`, source: src, sourceHandle: "out", target: "snip:" + s.id, targetHandle: "in", type: "default", animated: lit, style: { stroke: lit ? "var(--color-emerald-400)" : selected ? "var(--edge-dim)" : "var(--snippet)", strokeWidth: 1.4, strokeDasharray: "4 4" }, markerEnd: { type: MarkerType.ArrowClosed, color: lit ? "var(--color-emerald-400)" : "var(--snippet)" } });
       }
     }
   }

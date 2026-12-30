@@ -1,5 +1,6 @@
 "use client";
-import { ArrowRight, Bot, Brain, Code2, Database, FileWarning, Layers, Search, Settings, Sparkles, Swords, Table2 } from "lucide-react";
+import { ArrowRight, Bot, Brain, Code2, Database, FileWarning, Layers, Palette, Search, Settings, Sparkles, Swords, Table2 } from "lucide-react";
+import { THEMES } from "@/lib/themes";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { SAMPLE_SCHEMAS } from "@/lib/samples";
@@ -60,6 +61,7 @@ export default function CommandPalette() {
       { id: "gen-spark", group: "AI", label: "Generate a PySpark ETL job", icon: <Bot className="size-4" />, run: () => (ws().sendToSqlLab({ prompt: "", target: "pyspark" }), go("/sql/")) },
       { id: "challenge", group: "Arena", label: "Start a live SQL challenge", icon: <Swords className="size-4" />, run: () => (rt().set({ intent: "arena:sql" }), go("/arena/")) },
       { id: "flash", group: "Arena", label: "System design flash scenario", icon: <Brain className="size-4" />, run: () => (rt().set({ intent: "arena:design" }), go("/arena/")) },
+      ...THEMES.map((t) => ({ id: "theme-" + t.id, group: "Theme", label: `Theme: ${t.label}`, hint: `${t.mode === "light" ? "Light" : "Dark"} · ${t.blurb}`, icon: <Palette className="size-4" />, run: () => set({ theme: t.id }) })),
       { id: "settings", group: "Settings", label: "Open settings (AI endpoint, API key)", icon: <Settings className="size-4" />, run: () => set({ settingsOpen: true }) },
       { id: "mode", group: "Settings", label: `Switch to ${useSettings.getState().aiMode === "demo" ? "Live AI" : "Demo"} mode`, icon: <Bot className="size-4" />, run: () => { const s = useSettings.getState(); if (s.aiMode === "demo" && !s.apiKey) set({ settingsOpen: true }); else set({ aiMode: s.aiMode === "demo" ? "live" : "demo" }); } },
       ...tables.map((t) => ({ id: "tbl-" + t.name, group: "Tables", label: `Send ${t.name} to SQL Lab`, hint: `${t.columns.length} columns`, icon: <Table2 className="size-4" />, run: () => (ws().sendToSqlLab({ prompt: `Show the latest rows from ${t.name}`, target: "sql", sql: `SELECT *\nFROM ${t.name}\nLIMIT 100` }), go("/sql/")) })),

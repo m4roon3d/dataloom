@@ -14,6 +14,138 @@
 
 :root {
   color-scheme: dark;
+  --edge: #3f4a57;
+  --edge-dim: #1e252e;
+  --dot: #1e252e;
+  --snippet: #7c3aed;
+}
+
+/* ---------- themes ----------
+ * Tailwind v4 utilities read colours from CSS variables, so each theme only
+ * redefines the palette. Light themes invert the ink/zinc scales and darken
+ * the accent shades used for text. */
+[data-theme="graphite"] {
+  --color-ink-950: #0e0e10;
+  --color-ink-900: #161618;
+  --color-ink-850: #1b1b1e;
+  --color-ink-800: #222226;
+  --color-ink-700: #2e2e33;
+  --color-ink-600: #3c3c42;
+  --edge: #4a4a52;
+  --edge-dim: #26262b;
+  --dot: #26262b;
+}
+[data-theme="nightfall"] {
+  --color-ink-950: #0b0a1a;
+  --color-ink-900: #12112a;
+  --color-ink-850: #171633;
+  --color-ink-800: #1d1b3d;
+  --color-ink-700: #2a2752;
+  --color-ink-600: #383466;
+  --color-cyan-100: #ede9fe;
+  --color-cyan-200: #ddd6fe;
+  --color-cyan-300: #c4b5fd;
+  --color-cyan-400: #a78bfa;
+  --color-cyan-500: #8b5cf6;
+  --color-cyan-600: #7c3aed;
+  --edge: #4b4680;
+  --edge-dim: #221f45;
+  --dot: #221f45;
+  --snippet: #f472b6;
+}
+[data-theme="paper"],
+[data-theme="sandstone"],
+[data-theme="arctic"] {
+  color-scheme: light;
+  --color-zinc-100: #18181b;
+  --color-zinc-200: #27272a;
+  --color-zinc-300: #3f3f46;
+  --color-zinc-400: #52525b;
+  --color-zinc-500: #71717a;
+  --color-zinc-600: #a1a1aa;
+  --color-cyan-100: #164e63;
+  --color-cyan-200: #155e75;
+  --color-cyan-300: #0e7490;
+  --color-cyan-400: #0891b2;
+  --color-cyan-500: #0e7490;
+  --color-cyan-600: #0e7490;
+  --color-emerald-100: #064e3b;
+  --color-emerald-200: #065f46;
+  --color-emerald-300: #047857;
+  --color-emerald-400: #059669;
+  --color-emerald-500: #047857;
+  --color-emerald-950: #ecfdf5;
+  --color-amber-100: #78350f;
+  --color-amber-200: #92400e;
+  --color-amber-300: #b45309;
+  --color-amber-400: #d97706;
+  --color-amber-500: #b45309;
+  --color-rose-100: #881337;
+  --color-rose-200: #9f1239;
+  --color-rose-300: #be123c;
+  --color-rose-400: #e11d48;
+  --color-rose-500: #e11d48;
+  --color-rose-950: #fff1f2;
+  --color-violet-200: #5b21b6;
+  --color-violet-300: #6d28d9;
+  --color-violet-400: #7c3aed;
+  --color-pink-400: #db2777;
+  --color-sky-400: #0284c7;
+  --color-ink-950: #f4f5f7;
+  --color-ink-900: #ffffff;
+  --color-ink-850: #f6f7f9;
+  --color-ink-800: #eef0f3;
+  --color-ink-700: #e2e5ea;
+  --color-ink-600: #d0d5dc;
+  --edge: #9aa4b2;
+  --edge-dim: #e5e8ec;
+  --dot: #d6dae0;
+}
+[data-theme="sandstone"] {
+  --color-ink-950: #f5efe4;
+  --color-ink-900: #fffcf6;
+  --color-ink-850: #f8f2e7;
+  --color-ink-800: #f0e8da;
+  --color-ink-700: #e3d8c6;
+  --color-ink-600: #d3c4ab;
+  --color-zinc-100: #1c1917;
+  --color-zinc-200: #292524;
+  --color-zinc-300: #44403c;
+  --color-zinc-400: #57534e;
+  --color-zinc-500: #78716c;
+  --color-zinc-600: #a8a29e;
+  --color-cyan-100: #134e4a;
+  --color-cyan-200: #115e59;
+  --color-cyan-300: #0f766e;
+  --color-cyan-400: #0d9488;
+  --color-cyan-500: #0f766e;
+  --color-cyan-600: #0f766e;
+  --edge: #a8977c;
+  --edge-dim: #ece3d4;
+  --dot: #e0d4bf;
+}
+[data-theme="arctic"] {
+  --color-ink-950: #eef3f8;
+  --color-ink-900: #ffffff;
+  --color-ink-850: #f3f7fb;
+  --color-ink-800: #e7eef6;
+  --color-ink-700: #d6e1ec;
+  --color-ink-600: #c2d1e0;
+  --color-zinc-100: #0f172a;
+  --color-zinc-200: #1e293b;
+  --color-zinc-300: #334155;
+  --color-zinc-400: #475569;
+  --color-zinc-500: #64748b;
+  --color-zinc-600: #94a3b8;
+  --color-cyan-100: #1e3a8a;
+  --color-cyan-200: #1e40af;
+  --color-cyan-300: #1d4ed8;
+  --color-cyan-400: #2563eb;
+  --color-cyan-500: #1d4ed8;
+  --color-cyan-600: #1d4ed8;
+  --edge: #8aa0b8;
+  --edge-dim: #dde6ef;
+  --dot: #cdd9e6;
 }
 
 html,
@@ -30,7 +162,7 @@ body {
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: #2a323d transparent;
+  scrollbar-color: var(--color-ink-600) transparent;
 }
 
 .grid-bg {
@@ -42,13 +174,13 @@ body {
 .react-flow {
   --xy-background-color: transparent;
   --xy-node-background-color: transparent;
-  --xy-edge-stroke: #3f4a57;
-  --xy-edge-stroke-selected: #22d3ee;
-  --xy-minimap-background-color: #0c0f14;
-  --xy-controls-button-background-color: #151a21;
-  --xy-controls-button-background-color-hover: #1e252e;
-  --xy-controls-button-color: #a1a1aa;
-  --xy-controls-button-border-color: #2a323d;
+  --xy-edge-stroke: var(--edge);
+  --xy-edge-stroke-selected: var(--color-cyan-400);
+  --xy-minimap-background-color: var(--color-ink-900);
+  --xy-controls-button-background-color: var(--color-ink-800);
+  --xy-controls-button-background-color-hover: var(--color-ink-700);
+  --xy-controls-button-color: var(--color-zinc-400);
+  --xy-controls-button-border-color: var(--color-ink-600);
   --xy-attribution-background-color: transparent;
 }
 .react-flow__node {
@@ -84,8 +216,8 @@ body {
 }
 .cm-gutters {
   background: transparent !important;
-  border-right: 1px solid #1e252e !important;
-  color: #4b5563 !important;
+  border-right: 1px solid var(--color-ink-700) !important;
+  color: var(--color-zinc-600) !important;
 }
 .cm-activeLine,
 .cm-activeLineGutter {
