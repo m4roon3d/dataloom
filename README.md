@@ -1,4 +1,4 @@
-# DataForge OS
+# dataloom
 
 A local-first workbench for data engineers and analysts. Everything runs in the browser: schemas, queries and uploaded files never leave your machine unless you turn on a live AI endpoint.
 
@@ -39,7 +39,7 @@ npm run dev          # http://localhost:3000
 Static export (what GitHub Pages serves):
 
 ```bash
-NEXT_PUBLIC_BASE_PATH=/dataforge-os npm run build:pages   # output in ./out
+NEXT_PUBLIC_BASE_PATH=/dataloom npm run build:pages   # output in ./out
 ```
 
 The included workflow `.github/workflows/pages.yml` builds and deploys on every push to `main`. In the repository settings, set Pages → Source to **GitHub Actions**.

@@ -74,7 +74,7 @@ export async function generate(prompt: string, target: AiTarget, dialect: Dialec
   const mode = useSettings.getState().aiMode;
   if (mode === "live") {
     const label = DIALECTS.find((d) => d.id === dialect)!.label;
-    const sys = `You are DataForge OS, a senior data engineer. Write production-quality ${label} code. Use only the tables and columns in the schema. Prefer CTEs, explicit column lists and clear aliases. After the code, add at most three short bullet notes on assumptions.\n\nSCHEMA:\n${schemaContext(tables)}`;
+    const sys = `You are dataloom, a senior data engineer. Write production-quality ${label} code. Use only the tables and columns in the schema. Prefer CTEs, explicit column lists and clear aliases. After the code, add at most three short bullet notes on assumptions.\n\nSCHEMA:\n${schemaContext(tables)}`;
     const answer = await chat([
       { role: "system", content: sys },
       { role: "user", content: `Target: ${TARGET_SPEC[target]}\nDialect: ${label}\nRequest: ${prompt}` },

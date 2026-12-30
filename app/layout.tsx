@@ -3,7 +3,7 @@ import AppShell from "@/components/AppShell";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "DataForge OS · Data Engineer & Analyst Workbench",
+  title: "dataloom · Data Engineer & Analyst Workbench",
   description: "Local-first workbench: schema and lineage studio, text-to-SQL and pipeline generator, CSV/JSON profiler and a SQL skill arena, all running in your browser.",
   icons: { icon: `${process.env.NEXT_PUBLIC_BASE_PATH || ""}/icon.svg` },
 };

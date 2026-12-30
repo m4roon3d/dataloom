@@ -114,7 +114,7 @@ export default function SettingsModal() {
               variant="danger"
               onClick={() => {
                 if (!confirm("Reset the workspace? Saved snippets, uploaded tables, history and arena progress will be cleared from this browser.")) return;
-                localStorage.removeItem("dataforge-workspace");
+                localStorage.removeItem("dataloom-workspace");
                 indexedDB.deleteDatabase("keyval-store");
                 useRuntime.getState().toast("Workspace reset", "info");
                 setTimeout(() => location.reload(), 300);

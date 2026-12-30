@@ -319,7 +319,7 @@ export default function SqlLabModule() {
               </div>
             </>
           ) : (
-            <Empty icon={<Sparkles className="size-5" />} title="Describe what you need" body="DataForge reads your workspace schema and the selected dialect, then writes SQL, a dbt model with tests, a PySpark job or warehouse DDL. Demo mode works without any API key." />
+            <Empty icon={<Sparkles className="size-5" />} title="Describe what you need" body="dataloom reads your workspace schema and the selected dialect, then writes SQL, a dbt model with tests, a PySpark job or warehouse DDL. Demo mode works without any API key." />
           )}
         </Panel>
 

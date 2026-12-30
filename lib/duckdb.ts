@@ -59,7 +59,7 @@ function normalize(v: unknown, typeId?: number): unknown {
   return v;
 }
 
-if (typeof window !== "undefined") (window as unknown as { __dataforge: unknown }).__dataforge = { runQuery: (sql: string) => runQuery(sql) };
+if (typeof window !== "undefined") (window as unknown as { __dataloom: unknown }).__dataloom = { runQuery: (sql: string) => runQuery(sql) };
 
 export async function runQuery(sql: string, limit = 2000): Promise<QueryResult> {
   const { conn } = await getDuck();

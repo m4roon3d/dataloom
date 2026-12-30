@@ -108,7 +108,7 @@ export const useWorkspace = create<WorkspaceState>()(
       bumpData: () => set((st) => ({ dataVersion: st.dataVersion + 1 })),
     }),
     {
-      name: "dataforge-workspace",
+      name: "dataloom-workspace",
       version: 1,
       storage: createJSONStorage(() => localStorage),
       skipHydration: true,
@@ -153,7 +153,7 @@ export const useSettings = create<SettingsState>()(
       set: (p) => set(p),
     }),
     {
-      name: "dataforge-settings",
+      name: "dataloom-settings",
       storage: createJSONStorage(() => localStorage),
       skipHydration: true,
       partialize: (s) => ({ aiMode: s.aiMode, baseUrl: s.baseUrl, apiKey: s.apiKey, model: s.model, useServerRoute: s.useServerRoute }),

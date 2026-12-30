@@ -42,7 +42,7 @@ function Sidebar() {
         <Logo />
         <div className="hidden leading-tight lg:block">
           <div className="text-sm font-bold tracking-tight text-zinc-100">
-            DataForge <span className="text-cyan-400">OS</span>
+            data<span className="text-cyan-400">loom</span>
           </div>
           <div className="text-[10px] text-zinc-500">Data engineer workbench</div>
         </div>
@@ -86,9 +86,8 @@ export function Logo({ size = 28 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden>
       <rect width="64" height="64" rx="14" fill="#10141a" stroke="#1e252e" />
-      <path d="M18 20h16a12 12 0 0 1 0 24H18z" fill="none" stroke="#22d3ee" strokeWidth="5" strokeLinejoin="round" />
-      <path d="M30 32h16" stroke="#34d399" strokeWidth="5" strokeLinecap="round" />
-      <circle cx="48" cy="20" r="4" fill="#34d399" />
+      <path d="M16 22h32M16 32h32M16 42h32" stroke="#22d3ee" strokeWidth="5" strokeLinecap="round" />
+      <path d="M26 15v4.5M26 24.5v5M26 34.5v5M26 44.5v4.5M38 15v14.5M38 34.5v14.5" stroke="#34d399" strokeWidth="5" strokeLinecap="round" />
     </svg>
   );
 }
