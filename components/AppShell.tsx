@@ -1,5 +1,5 @@
 "use client";
-import { Command, Database, Moon, Network, ScanSearch, Settings, Sparkles, Sun, Swords, Table2 } from "lucide-react";
+import { Command, Database, GitMerge, Moon, Network, Scale, ScanSearch, Settings, Sparkles, Sun, Swords, Table2 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
@@ -14,7 +14,9 @@ import { cx, Kbd } from "./ui";
 export const NAV = [
   { href: "/", id: "studio", label: "Schema & Lineage", short: "Schema", icon: Network, blurb: "DDL editor, ER diagram and lineage" },
   { href: "/sql/", id: "sql", label: "Text-to-SQL Lab", short: "SQL Lab", icon: Sparkles, blurb: "Generate SQL, dbt, PySpark and DDL" },
-  { href: "/profiler/", id: "profiler", label: "Data Profiler", short: "Profiler", icon: ScanSearch, blurb: "Profile CSV/JSON and spot anomalies" },
+  { href: "/mapping/", id: "mapping", label: "Mapping Studio", short: "Mapping", icon: GitMerge, blurb: "Source-to-target mapping, checks and generated loads" },
+  { href: "/profiler/", id: "profiler", label: "Data Profiler", short: "Profiler", icon: ScanSearch, blurb: "Profile CSV, JSON or Parquet, then generate tests" },
+  { href: "/reconcile/", id: "reconcile", label: "Reconcile", short: "Recon", icon: Scale, blurb: "Compare a source and a target by key" },
   { href: "/arena/", id: "arena", label: "Skill Arena", short: "Arena", icon: Swords, blurb: "SQL challenges and system design drills" },
 ] as const;
 
@@ -201,9 +203,9 @@ function ThemeApplier() {
 function BottomNav() {
   const active = useActive();
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-ink-700 bg-ink-900/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+    <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-ink-700 bg-ink-900/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
       {NAV.map((n) => (
-        <Link key={n.id} href={n.href} className={cx("flex flex-col items-center gap-0.5 py-2 text-[10.5px]", active === n.id ? "text-cyan-300" : "text-zinc-500")}>
+        <Link key={n.id} href={n.href} className={cx("flex min-w-0 flex-col items-center gap-0.5 py-2 text-[10px]", active === n.id ? "text-cyan-300" : "text-zinc-500")}>
           <n.icon className="size-5" />
           {n.short}
         </Link>

@@ -19,6 +19,8 @@
     "@uiw/react-codemirror": "^4.25.20",
     "@xyflow/react": "^13.1.0",
     "apache-arrow": "^21.2.0",
+    "hyparquet": "^1.35.4",
+    "hyparquet-compressors": "^1.1.6",
     "idb-keyval": "^6.3.0",
     "lucide-react": "^1.97.0",
     "next": "^16.5.3",

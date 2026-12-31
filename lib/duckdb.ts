@@ -131,13 +131,14 @@ export function jsonToRows(text: string): { columns: string[]; rows: Record<stri
   return { columns, rows };
 }
 
-export async function loadFileTable(name: string, text: string, format: "csv" | "json") {
+export async function loadFileTable(name: string, content: string | ArrayBuffer, format: "csv" | "json" | "parquet") {
   const { db, conn } = await getDuck();
   const file = `__file_${name}.csv`;
-  let csv = text;
+  let csv = typeof content === "string" ? content : "";
   let extra = "";
-  if (format === "json") {
-    const { columns, rows } = jsonToRows(text);
+  if (format === "json" || format === "parquet") {
+    const { columns, rows } =
+      format === "json" ? jsonToRows(typeof content === "string" ? content : new TextDecoder().decode(content)) : await (await import("./files")).parquetToRows(content as ArrayBuffer);
     csv = rowsToCSV(columns, rows);
     extra = `, nullstr='${NULL_MARK}'`;
   }

@@ -1,7 +1,8 @@
 "use client";
-import { AlertTriangle, ArrowRightLeft, BookmarkPlus, Bot, Check, ChevronDown, Clock, Copy, Download, FileCode2, Lightbulb, ListTree, Loader2, Play, Sparkles, Table2, Trash2, Wand2, Zap } from "lucide-react";
+import { AlertTriangle, ArrowRightLeft, BarChart3, BookmarkPlus, Bot, Check, ChevronDown, Clock, Copy, Download, FileCode2, Lightbulb, ListTree, Loader2, Play, Sparkles, Table2, Trash2, Wand2, Zap } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import CodeEditor from "@/components/CodeEditor";
+import ResultChart from "@/components/ResultChart";
 import ResultTable, { CsvButton, download } from "@/components/ResultTable";
 import { Badge, Button, cx, Empty, Kbd, Panel, Select, Tabs } from "@/components/ui";
 import { chat, generate, schemaContext } from "@/lib/ai/client";
@@ -58,6 +59,7 @@ export default function SqlLabModule() {
   const [runErr, setRunErr] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
   const [side, setSide] = useState<"results" | "explain" | "translate" | "library">(cache.result ? "results" : "explain");
+  const [resultView, setResultView] = useState<"table" | "chart">("table");
   const [toDialect, setToDialect] = useState<Dialect>(dialect === "bigquery" ? "snowflake" : "bigquery");
   const [plan, setPlan] = useState<string | null>(null);
   const [aiExplain, setAiExplain] = useState<string | null>(null);
@@ -355,11 +357,12 @@ export default function SqlLabModule() {
                     </span>
                     <span>{result.ms.toFixed(0)} ms</span>
                     <span className="hidden sm:inline">DuckDB-Wasm sandbox</span>
-                    <span className="ml-auto">
+                    <span className="ml-auto flex items-center gap-1">
+                      <Tabs size="sm" value={resultView} onChange={setResultView} items={[{ id: "table", label: "Table", icon: <Table2 className="size-3" /> }, { id: "chart", label: "Chart", icon: <BarChart3 className="size-3" /> }]} />
                       <CsvButton columns={result.columns} rows={result.rows} />
                     </span>
                   </div>
-                  <ResultTable columns={result.columns} rows={result.rows} className="min-h-0 flex-1" />
+                  {resultView === "chart" ? <ResultChart columns={result.columns} rows={result.rows} /> : <ResultTable columns={result.columns} rows={result.rows} className="min-h-0 flex-1" />}
                 </>
               )}
               {!running && !result && !runErr && <Empty icon={<Play className="size-5" />} title="No results yet" body="Run the query to execute it against your workspace tables in the browser." />}

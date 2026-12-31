@@ -1,6 +1,6 @@
 "use client";
 import { Background, BackgroundVariant, Controls, MiniMap, ReactFlow, ReactFlowProvider, useReactFlow, type NodeMouseHandler } from "@xyflow/react";
-import { ArrowDownRight, ArrowUpLeft, Check, Copy, FileCode2, GitBranch, Layers, Network, Play, ScanSearch, Sparkles, Trash2, Workflow, X } from "lucide-react";
+import { ArrowDownRight, ArrowUpLeft, BookOpenText, Check, GitCompareArrows, Copy, FileCode2, GitBranch, Layers, Network, Play, ScanSearch, Sparkles, Trash2, Workflow, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import CodeEditor from "@/components/CodeEditor";
@@ -12,6 +12,7 @@ import { SAMPLE_SCHEMAS } from "@/lib/samples";
 import { useRuntime, useWorkspace } from "@/lib/store";
 import { DIALECTS, type Dialect } from "@/lib/types";
 import { buildGraph, lineageSets } from "./graph";
+import { DictionaryModal, DiffModal } from "./StudioTools";
 import { SnippetNode, TableNode } from "./TableNode";
 
 const nodeTypes = { table: TableNode, snippet: SnippetNode };
@@ -153,6 +154,7 @@ function SchemaEditor() {
   const tables = useWorkspace((s) => s.activeTables);
   const [draft, setDraft] = useState(ddlText);
   const [exportOpen, setExportOpen] = useState(false);
+  const [tool, setTool] = useState<"dict" | "diff" | null>(null);
   useEffect(() => setDraft(ddlText), [ddlText]);
   const parsed = useMemo(() => parseDDL(draft), [draft]);
   const dirty = draft !== ddlText;
@@ -170,16 +172,24 @@ function SchemaEditor() {
       className="h-full"
       bodyClass="flex flex-col"
       actions={
-        <Button size="sm" variant="ghost" onClick={() => setExportOpen(true)} title="Export DDL for any dialect">
-          <FileCode2 className="size-3.5" /> Export
-        </Button>
+        <>
+          <Button size="sm" variant="ghost" onClick={() => setTool("diff")} aria-label="Compare schema versions" title="Compare two versions of the schema and get the migration script">
+            <GitCompareArrows className="size-3.5" /> <span className="hidden sm:inline">Compare</span>
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setTool("dict")} aria-label="Data dictionary" title="Data dictionary: tables, columns, descriptions and stats">
+            <BookOpenText className="size-3.5" /> <span className="hidden sm:inline">Dictionary</span>
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setExportOpen(true)} aria-label="Export DDL" title="Export DDL for any dialect">
+            <FileCode2 className="size-3.5" /> <span className="hidden sm:inline">Export</span>
+          </Button>
+        </>
       }
     >
-      <div className="grid grid-cols-3 gap-1.5 border-b border-ink-700 p-2">
+      <div className="grid grid-cols-2 gap-1.5 border-b border-ink-700 p-2 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4">
         {SAMPLE_SCHEMAS.map((s) => (
           <button key={s.id} onClick={() => useWorkspace.getState().loadSample(s.id)} title={s.description} className={cx("rounded-lg border px-2 py-1.5 text-left transition-colors", activeSample === s.id && !dirty ? "border-cyan-400/50 bg-cyan-400/10" : "border-ink-600 bg-ink-850 hover:border-zinc-600")}>
             <div className={cx("truncate text-[11.5px] font-semibold", activeSample === s.id && !dirty ? "text-cyan-200" : "text-zinc-200")}>{s.name.replace(" Star Schema", "")}</div>
-            <div className="truncate text-[10px] text-zinc-500">{s.id === "ecommerce" ? "Star schema" : s.id === "saas" ? "Product events" : "Double-entry"}</div>
+            <div className="truncate text-[10px] text-zinc-500">{s.short}</div>
           </button>
         ))}
       </div>
@@ -198,6 +208,8 @@ function SchemaEditor() {
       </div>
       {parsed.errors.length > 0 && <div className="max-h-16 overflow-auto border-t border-ink-700 px-3 py-1.5 text-[11px] text-amber-300/80">{parsed.errors.slice(0, 3).join(" · ")}</div>}
       {exportOpen && <ExportModal onClose={() => setExportOpen(false)} />}
+      {tool === "dict" && <DictionaryModal onClose={() => setTool(null)} />}
+      {tool === "diff" && <DiffModal onClose={() => setTool(null)} initialAfter={dirty ? draft : undefined} />}
     </Panel>
   );
 }

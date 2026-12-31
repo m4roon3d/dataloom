@@ -2,6 +2,7 @@ export interface SampleSchema {
   id: string;
   name: string;
   description: string;
+  short: string;
   ddl: string;
 }
 
@@ -10,6 +11,7 @@ export const SAMPLE_SCHEMAS: SampleSchema[] = [
     id: "ecommerce",
     name: "E-Commerce Star Schema",
     description: "Orders fact with customer, product, date and store dimensions.",
+    short: "Star schema",
     ddl: `-- E-Commerce star schema: one fact, four dimensions
 CREATE TABLE dim_customer (
   customer_id   INTEGER PRIMARY KEY,
@@ -63,6 +65,7 @@ CREATE TABLE fact_orders (
     id: "saas",
     name: "SaaS Events",
     description: "Accounts, users, subscriptions and a product events stream.",
+    short: "Product events",
     ddl: `-- SaaS product analytics: accounts, users, plans and event stream
 CREATE TABLE accounts (
   account_id   INTEGER PRIMARY KEY,
@@ -105,6 +108,7 @@ CREATE TABLE events (
     id: "fintech",
     name: "FinTech Ledger",
     description: "Double-entry ledger with customers, accounts, transactions and entries.",
+    short: "Double-entry",
     ddl: `-- FinTech double-entry ledger
 CREATE TABLE customers (
   customer_id   INTEGER PRIMARY KEY,
@@ -143,6 +147,73 @@ CREATE TABLE ledger_entries (
   direction      VARCHAR(6) COMMENT 'debit or credit',
   amount         DECIMAL(14,2) NOT NULL,
   posted_at      TIMESTAMP
+);`,
+  },
+  {
+    id: "logistics",
+    name: "Logistics TMS",
+    description: "Carriers, facilities, loads, shipments, EDI 214 status events and freight invoices.",
+    short: "TMS and EDI",
+    ddl: `-- Logistics / TMS: loads planned on carriers, shipments on loads,
+-- EDI 214 status events and carrier freight invoices
+CREATE TABLE carriers (
+  carrier_id    INTEGER PRIMARY KEY,
+  carrier_name  VARCHAR(100) NOT NULL,
+  scac          VARCHAR(4) NOT NULL,
+  mode          VARCHAR(12) COMMENT 'TL, LTL, parcel or intermodal',
+  is_active     BOOLEAN
+);
+
+CREATE TABLE facilities (
+  facility_id   INTEGER PRIMARY KEY,
+  facility_name VARCHAR(100),
+  facility_type VARCHAR(12) COMMENT 'plant, dc, store, port or cross_dock',
+  city          VARCHAR(80),
+  country       VARCHAR(2)
+);
+
+CREATE TABLE loads (
+  load_id            INTEGER PRIMARY KEY,
+  carrier_id         INTEGER NOT NULL REFERENCES carriers(carrier_id),
+  origin_facility_id INTEGER NOT NULL REFERENCES facilities(facility_id),
+  dest_facility_id   INTEGER NOT NULL REFERENCES facilities(facility_id),
+  equipment_type     VARCHAR(12) COMMENT 'dry_van, reefer, flatbed or container',
+  load_status        VARCHAR(12) COMMENT 'tendered, accepted, in_transit, delivered or cancelled',
+  planned_pickup_at  TIMESTAMP NOT NULL,
+  planned_delivery_at TIMESTAMP,
+  total_weight_kg    DECIMAL(10,1),
+  distance_km        DECIMAL(8,1)
+);
+
+CREATE TABLE shipments (
+  shipment_id    INTEGER PRIMARY KEY,
+  load_id        INTEGER REFERENCES loads(load_id),
+  order_ref      VARCHAR(20) NOT NULL,
+  pallet_count   INTEGER,
+  weight_kg      DECIMAL(10,1),
+  freight_charge DECIMAL(12,2),
+  created_at     TIMESTAMP NOT NULL
+);
+
+CREATE TABLE shipment_events (
+  event_id        INTEGER PRIMARY KEY,
+  shipment_id     INTEGER NOT NULL REFERENCES shipments(shipment_id),
+  edi_status_code VARCHAR(2) COMMENT 'X3, AF, X6, X1 or D1',
+  reason_code     VARCHAR(2) COMMENT 'NS, AG, BG, AH or AM',
+  event_at        TIMESTAMP NOT NULL,
+  city            VARCHAR(80)
+);
+
+CREATE TABLE freight_invoices (
+  invoice_id         INTEGER PRIMARY KEY,
+  load_id            INTEGER NOT NULL REFERENCES loads(load_id),
+  carrier_id         INTEGER NOT NULL REFERENCES carriers(carrier_id),
+  invoice_date       DATE NOT NULL,
+  linehaul_amount    DECIMAL(12,2),
+  fuel_surcharge     DECIMAL(10,2),
+  accessorial_amount DECIMAL(10,2),
+  total_amount       DECIMAL(12,2),
+  audit_status       VARCHAR(10) COMMENT 'pending, approved, disputed or paid'
 );`,
   },
 ];

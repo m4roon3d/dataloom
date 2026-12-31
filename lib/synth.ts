@@ -15,6 +15,7 @@ const INDUSTRIES = ["Retail", "Fintech", "Healthcare", "SaaS", "Logistics", "Med
 const REGIONS = ["North", "South", "East", "West", "Central"];
 const CURRENCIES = ["INR", "USD", "EUR", "GBP", "SGD"];
 const PLATFORMS = ["web", "ios", "android"];
+const CARRIERS = ["Swift Freight", "Blue Line Haulage", "Northstar Logistics", "Delhivery Freight", "Maersk Inland", "Ridgeway Carriers", "Coastal Express", "Atlas Trucking", "VRL Cargo", "Summit LTL"];
 const DOW = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 const DAY = 86400000;
@@ -129,6 +130,8 @@ export function synthesize(tables: Table[], opts: SynthOptions = {}): Record<str
               if (ms > END) ms = END;
             } else if (/last_seen|updated|modified|posted/.test(ln) && anchor) {
               ms = Math.min(END, anchor + Math.floor(rnd() * (ln.includes("posted") ? 2 : 120)) * DAY);
+            } else if (anchor && /deliver|arriv|eta/.test(ln)) {
+              ms = Math.min(END, anchor + (1 + Math.floor(rnd() * 5)) * DAY);
             } else if (anchor && /created|_at$|time/.test(ln)) {
               ms = anchor;
             } else if (/signup|opened|started|joined|birth|created/.test(ln) && !isFact) {
@@ -141,12 +144,15 @@ export function synthesize(tables: Table[], opts: SynthOptions = {}): Record<str
             return fmtDate(ms);
           }
           case "number": {
+            if (/pallet/.test(ln)) return 1 + Math.floor(rnd() * 26);
+            if (/weight|_kg$|lbs/.test(ln)) return Math.round((80 + Math.pow(rnd(), 1.6) * 19000) * 10) / 10;
+            if (/distance|_km$|miles/.test(ln)) return Math.round((25 + Math.pow(rnd(), 1.3) * 2400) * 10) / 10;
             if (/qty|quantity|units|count/.test(ln)) return 1 + Math.floor(Math.pow(rnd(), 2) * 6);
             if (/score|rating|age|percent|pct/.test(ln)) return 1 + Math.floor(rnd() * 99);
             if (/discount/.test(ln)) return rnd() < 0.6 ? 0 : Math.round(rnd() * 5000) / 100;
             if (/unit_price|price/.test(ln)) return Math.round((5 + Math.pow(rnd(), 2) * 495) * 100) / 100;
             if (/mrr|arr/.test(ln)) return pick([0, 29, 49, 99, 199, 499, 1299]);
-            if (/amount|revenue|total|balance|value|cost|spend|sales|fee/.test(ln)) {
+            if (/amount|revenue|total|balance|value|cost|spend|sales|fee|charge|linehaul|surcharge|accessorial/.test(ln)) {
               const v = Math.round(Math.exp(3 + rnd() * 5) * 100) / 100;
               return /balance/.test(ln) ? v * 4 : v;
             }
@@ -161,6 +167,10 @@ export function synthesize(tables: Table[], opts: SynthOptions = {}): Record<str
             if (/account_name|company|org/.test(ln)) return `${pick(COMPANIES)} ${pick(SUFFIX)}`;
             if (/product_name|item_name/.test(ln)) return `${pick(BRANDS)} ${pick(NOUNS)}`;
             if (/store_name|branch/.test(ln)) return `${pick(CITIES)} ${pick(["Central", "Mall", "Online", "Outlet"])}`;
+            if (/carrier_name/.test(ln)) return CARRIERS[i % CARRIERS.length] + (i >= CARRIERS.length ? ` ${Math.floor(i / CARRIERS.length) + 1}` : "");
+            if (/scac/.test(ln)) return (CARRIERS[i % CARRIERS.length].replace(/[^A-Z]/g, "") + "XXXX").slice(0, 3) + String.fromCharCode(65 + (i % 26));
+            if (/facility_name|location_name|warehouse|site_name/.test(ln)) return `${pick(CITIES)} ${pick(["DC", "Plant", "Cross-dock", "Hub", "Port"])}`;
+            if (/order_ref|_ref$|reference|po_number/.test(ln)) return `PO-${String(400000 + Math.floor(rnd() * 99999))}`;
             if (/name/.test(ln)) return `${pick(FIRST)} ${pick(LAST)}`;
             if (/country/.test(ln)) return skewPick(COUNTRIES);
             if (/city/.test(ln)) return skewPick(CITIES);

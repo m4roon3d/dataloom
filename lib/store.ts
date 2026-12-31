@@ -3,10 +3,11 @@ import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { parseDDL } from "./ddl";
 import { SAMPLE_SCHEMAS } from "./samples";
+import type { Mapping } from "./mapping";
 import type { ThemeId } from "./themes";
 import type { Dialect, QueryHistoryItem, Snippet, Table } from "./types";
 
-export type ModuleId = "studio" | "sql" | "profiler" | "arena";
+export type ModuleId = "studio" | "sql" | "mapping" | "profiler" | "reconcile" | "arena";
 export type AiTarget = "sql" | "dbt" | "pyspark" | "ddl";
 
 export interface ArenaStats {
@@ -33,6 +34,9 @@ interface WorkspaceState {
   queryHistory: QueryHistoryItem[];
   arena: ArenaStats;
   dataVersion: number;
+  // ---- mapping studio ----
+  savedMappings: Mapping[];
+  activeMappingId: string | null;
 
   setDialect: (d: Dialect) => void;
   setDDLText: (s: string) => void;
@@ -49,6 +53,9 @@ interface WorkspaceState {
   addHistory: (h: QueryHistoryItem) => void;
   updateArena: (fn: (a: ArenaStats) => ArenaStats) => void;
   bumpData: () => void;
+  saveMapping: (m: Mapping) => void;
+  deleteMapping: (id: string) => void;
+  setActiveMapping: (id: string | null) => void;
 }
 
 const defaultSample = SAMPLE_SCHEMAS[0];
@@ -67,6 +74,8 @@ export const useWorkspace = create<WorkspaceState>()(
       queryHistory: [],
       arena: { solved: [], attempts: 0, streak: 0, bestStreak: 0, answered: 0, correct: 0, xp: 0 },
       dataVersion: 0,
+      savedMappings: [],
+      activeMappingId: null,
 
       setDialect: (d) => set({ activeDialect: d }),
       setDDLText: (s) => set({ ddlText: s }),
@@ -107,6 +116,9 @@ export const useWorkspace = create<WorkspaceState>()(
       addHistory: (h) => set((st) => ({ queryHistory: [h, ...st.queryHistory].slice(0, 50) })),
       updateArena: (fn) => set((st) => ({ arena: fn(st.arena) })),
       bumpData: () => set((st) => ({ dataVersion: st.dataVersion + 1 })),
+      saveMapping: (m) => set((st) => ({ savedMappings: [{ ...m, updatedAt: Date.now() }, ...st.savedMappings.filter((x) => x.id !== m.id)].slice(0, 50), activeMappingId: m.id })),
+      deleteMapping: (id) => set((st) => ({ savedMappings: st.savedMappings.filter((x) => x.id !== id), activeMappingId: st.activeMappingId === id ? null : st.activeMappingId })),
+      setActiveMapping: (id) => set({ activeMappingId: id }),
     }),
     {
       name: "dataloom-workspace",
@@ -121,6 +133,8 @@ export const useWorkspace = create<WorkspaceState>()(
         activeSampleId: s.activeSampleId,
         queryHistory: s.queryHistory,
         arena: s.arena,
+        savedMappings: s.savedMappings,
+        activeMappingId: s.activeMappingId,
       }),
     },
   ),

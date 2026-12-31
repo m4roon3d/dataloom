@@ -1,28 +1,20 @@
 "use client";
-import { set as idbSet } from "idb-keyval";
 import { AlertOctagon, AlertTriangle, CheckCircle2, Database, FileJson, FileWarning, Info, KeyRound, Loader2, ScanSearch, Search, Table2, UploadCloud } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import ResultTable from "@/components/ResultTable";
 import { Badge, Button, cx, Empty, Panel, Select, Stat, Tabs } from "@/components/ui";
-import { categorize, resolveKeys } from "@/lib/ddl";
 import { loadFileTable } from "@/lib/duckdb";
 import { profileTable, type Anomaly, type ColumnProfile, type Profile } from "@/lib/profile";
 import { dirtyOrdersCSV } from "@/lib/samples";
 import { useRuntime, useWorkspace } from "@/lib/store";
-import type { Table } from "@/lib/types";
-
-const MAX_BYTES = 30 * 1024 * 1024;
-
-function sanitize(name: string) {
-  const s = name.replace(/\.[^.]+$/, "").toLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "");
-  return /^[a-z_]/.test(s) ? s || "uploaded" : `t_${s}`;
-}
+import { ACCEPT, readUpload, registerFileTable, type FileContent, type FileFormat } from "@/lib/files";
+import TestsPanel from "./TestsPanel";
 
 interface Staged {
   name: string;
-  text: string;
-  format: "csv" | "json";
+  text: FileContent;
+  format: FileFormat;
   bytes: number;
   fromWorkspace?: boolean;
 }
@@ -134,7 +126,7 @@ export default function ProfilerModule() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [drag, setDrag] = useState(false);
-  const [view, setView] = useState<"columns" | "anomalies" | "preview">("anomalies");
+  const [view, setView] = useState<"columns" | "anomalies" | "preview" | "tests">("anomalies");
   const [colFilter, setColFilter] = useState("");
   const [pickTable, setPickTable] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
@@ -163,10 +155,12 @@ export default function ProfilerModule() {
   }, []);
 
   const onFile = async (f: File) => {
-    if (f.size > MAX_BYTES) return setError(`That file is ${(f.size / 1e6).toFixed(1)} MB. The in-browser profiler takes files up to 30 MB.`);
-    const format = /\.json(l|lines)?$|\.ndjson$/i.test(f.name) ? "json" : "csv";
-    const text = await f.text();
-    runProfile({ name: sanitize(f.name), text, format, bytes: f.size });
+    try {
+      const u = await readUpload(f);
+      runProfile({ name: u.name, text: u.content, format: u.format, bytes: u.bytes });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
   };
 
   const loadDirty = useCallback(() => {
@@ -189,26 +183,14 @@ export default function ProfilerModule() {
 
   const register = async () => {
     if (!staged || !profile || staged.fromWorkspace) return;
-    let name = staged.name;
-    const existing = useWorkspace.getState().activeTables;
-    if (existing.some((t) => t.name === name && t.source !== "file")) name = `${name}_file`;
-    const key = `file:${name}`;
-    await idbSet(key, staged.text);
-    const table: Table = {
-      name,
-      source: "file",
-      fileKey: key,
-      fileFormat: staged.format,
-      rowCount: profile.rows,
-      sampleRows: profile.preview.rows.slice(0, 5),
-      columns: profile.columns.map((c) => ({ name: c.name, type: c.duckType, category: categorize(c.duckType), pk: c.keyCandidate && c.distinct === c.count && c.nulls === 0, nullable: c.nulls > 0 })),
-      description: `Uploaded ${staged.format.toUpperCase()} file`,
-    };
-    const all = [...existing.filter((t) => t.name !== name), table];
-    resolveKeys(all);
-    useWorkspace.getState().registerTable(all.find((t) => t.name === name)!);
-    const fks = table.columns.filter((c) => c.fk).length;
-    toast(`Registered ${name} in the workspace${fks ? ` with ${fks} inferred relationship${fks > 1 ? "s" : ""}` : ""}`);
+    try {
+      const table = await registerFileTable(staged.name, staged.format, staged.text);
+      if (table.name !== staged.name) setStaged({ ...staged, name: table.name });
+      const fks = table.columns.filter((c) => c.fk).length;
+      toast(`Registered ${table.name} in the workspace${fks ? ` with ${fks} inferred relationship${fks > 1 ? "s" : ""}` : ""}`);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), "err");
+    }
   };
 
   const inspect = (sql: string) => {
@@ -244,11 +226,11 @@ export default function ProfilerModule() {
             <UploadCloud className="size-6" />
           </div>
           <div className="text-center md:text-left">
-            <div className="text-sm font-semibold text-zinc-100">Drop a CSV or JSON file to profile it</div>
+            <div className="text-sm font-semibold text-zinc-100">Drop a CSV, JSON or Parquet file to profile it</div>
             <div className="text-xs text-zinc-500">Runs in DuckDB inside your browser. Nothing is uploaded anywhere. Up to 30 MB.</div>
           </div>
           <div className="flex flex-wrap justify-center gap-2 md:ml-auto">
-            <input ref={fileRef} type="file" accept=".csv,.tsv,.txt,.json,.jsonl,.ndjson" className="hidden" onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
+            <input ref={fileRef} type="file" accept={ACCEPT} className="hidden" onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
             <Button variant="primary" onClick={() => fileRef.current?.click()} disabled={dbStatus !== "ready"}>
               <FileJson className="size-4" /> Choose file
             </Button>
@@ -315,7 +297,7 @@ export default function ProfilerModule() {
             <Stat label="Anomalies" value={profile.anomalies.length} tone={highs ? "rose" : profile.anomalies.length ? "amber" : "emerald"} sub={highs ? `${highs} high severity` : undefined} />
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Tabs value={view} onChange={setView} items={[{ id: "anomalies", label: `Anomalies (${profile.anomalies.length})` }, { id: "columns", label: `Columns (${profile.columns.length})` }, { id: "preview", label: "Preview" }]} />
+            <Tabs value={view} onChange={setView} items={[{ id: "anomalies", label: `Anomalies (${profile.anomalies.length})` }, { id: "columns", label: `Columns (${profile.columns.length})` }, { id: "preview", label: "Preview" }, { id: "tests", label: "Tests" }]} className="max-w-full overflow-x-auto" />
             {view === "columns" && (
               <label className="relative ml-auto">
                 <Search className="absolute top-2.5 left-2.5 size-3.5 text-zinc-500" />
@@ -342,6 +324,7 @@ export default function ProfilerModule() {
               ))}
             </div>
           )}
+          {view === "tests" && <TestsPanel profile={profile} />}
           {view === "preview" && (
             <Panel bodyClass="overflow-hidden" title={`First ${profile.preview.rows.length} rows`} actions={<span className="text-[11px] text-zinc-500">columns with anomalies are tinted</span>}>
               <ResultTable columns={profile.preview.columns} rows={profile.preview.rows} className="max-h-[60vh]" highlight={(_r, c) => anomalyCells.has(c)} />

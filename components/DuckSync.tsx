@@ -37,7 +37,7 @@ export default function DuckSync() {
             useWorkspace.getState().setTableRowCount(t.name, rows.length, rows.slice(0, 5));
           }
           for (const t of tables.filter((x) => x.source === "file")) {
-            const text = t.fileKey ? await idbGet<string>(t.fileKey) : undefined;
+            const text = t.fileKey ? await idbGet<string | ArrayBuffer>(t.fileKey) : undefined;
             if (!text) continue;
             await loadFileTable(t.name, text, t.fileFormat ?? "csv");
             const c = await runQuery(`SELECT COUNT(*) AS n FROM "${t.name}"`);

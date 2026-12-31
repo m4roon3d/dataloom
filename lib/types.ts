@@ -37,7 +37,7 @@ export interface Table {
   rowCount?: number;
   /** For file-backed tables: the IndexedDB key and format */
   fileKey?: string;
-  fileFormat?: "csv" | "json";
+  fileFormat?: "csv" | "json" | "parquet";
   description?: string;
 }
 

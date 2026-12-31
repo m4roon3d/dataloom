@@ -250,7 +250,7 @@ export function resolveKeys(tables: Table[]) {
 
 // ---------- DDL generation -----------------------------------------------------
 
-function mapType(c: Column, d: Dialect): string {
+export function mapType(c: Column, d: Dialect): string {
   const t = c.type.toUpperCase();
   const decimal = t.match(/\((\d+)\s*,\s*(\d+)\)/);
   switch (c.category) {
