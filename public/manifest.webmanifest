@@ -1,0 +1,46 @@
+{
+  "name": "dataloom",
+  "short_name": "dataloom",
+  "description": "A workbench for data engineers that runs in your browser.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#101c18",
+  "theme_color": "#101c18",
+  "categories": [
+    "developer",
+    "productivity"
+  ],
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Mappings",
+      "url": "./mapping/"
+    },
+    {
+      "name": "SQL lab",
+      "url": "./sql/"
+    },
+    {
+      "name": "EDI reader",
+      "url": "./edi/"
+    }
+  ]
+}

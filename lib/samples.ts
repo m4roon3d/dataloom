@@ -152,7 +152,7 @@ CREATE TABLE ledger_entries (
   {
     id: "logistics",
     name: "Logistics TMS",
-    description: "Carriers, facilities, loads, shipments, EDI 214 status events and freight invoices.",
+    description: "Carriers, facilities, loads, shipments, EDI 214 status events, freight invoices and a live tracking table.",
     short: "TMS and EDI",
     ddl: `-- Logistics / TMS: loads planned on carriers, shipments on loads,
 -- EDI 214 status events and carrier freight invoices
@@ -214,6 +214,17 @@ CREATE TABLE freight_invoices (
   accessorial_amount DECIMAL(10,2),
   total_amount       DECIMAL(12,2),
   audit_status       VARCHAR(10) COMMENT 'pending, approved, disputed or paid'
+);
+
+CREATE TABLE shipment_tracking (
+  shipment_id      INTEGER PRIMARY KEY REFERENCES shipments(shipment_id),
+  order_ref        VARCHAR(20),
+  carrier_name     VARCHAR(100),
+  equipment_type   VARCHAR(12) COMMENT 'dry_van, reefer, flatbed or container',
+  last_status_code VARCHAR(2) COMMENT 'X3, AF, X6, X1 or D1',
+  last_city        VARCHAR(80),
+  last_event_at    TIMESTAMP NOT NULL,
+  is_delivered     BOOLEAN
 );`,
   },
 ];

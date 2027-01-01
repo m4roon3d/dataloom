@@ -7,19 +7,32 @@ import type { QueryResult, Table } from "./types";
 let dbPromise: Promise<{ db: AsyncDuckDB; conn: AsyncDuckDBConnection }> | null = null;
 let queue: Promise<unknown> = Promise.resolve();
 
+async function pickBundle() {
+  const duckdb = await import("@duckdb/duckdb-wasm");
+  const base = new URL(`${process.env.NEXT_PUBLIC_BASE_PATH || ""}/duckdb/`, window.location.origin).href;
+  return duckdb.selectBundle({
+    mvp: { mainModule: base + "duckdb-mvp.wasm", mainWorker: base + "duckdb-browser-mvp.worker.js" },
+    eh: { mainModule: base + "duckdb-eh.wasm", mainWorker: base + "duckdb-browser-eh.worker.js" },
+  });
+}
+
+/** The engine files this browser uses, relative to the app, for the offline copy. */
+export async function engineFiles() {
+  const b = await pickBundle();
+  return [b.mainModule, b.mainWorker!].map((u) => u.slice(u.lastIndexOf("duckdb/")));
+}
+
 export function getDuck() {
   if (!dbPromise) {
     dbPromise = (async () => {
       const duckdb = await import("@duckdb/duckdb-wasm");
-      const base = new URL(`${process.env.NEXT_PUBLIC_BASE_PATH || ""}/duckdb/`, window.location.origin).href;
-      const bundles = {
-        mvp: { mainModule: base + "duckdb-mvp.wasm", mainWorker: base + "duckdb-browser-mvp.worker.js" },
-        eh: { mainModule: base + "duckdb-eh.wasm", mainWorker: base + "duckdb-browser-eh.worker.js" },
-      };
-      const bundle = await duckdb.selectBundle(bundles);
+      const bundle = await pickBundle();
       const worker = new Worker(bundle.mainWorker!);
       const db = new duckdb.AsyncDuckDB(new duckdb.VoidLogger(), worker);
-      await db.instantiate(bundle.mainModule, bundle.pthreadWorker);
+      // without a connection or a saved copy the engine would wait for ever
+      const stuck = new Promise<never>((_, no) => setTimeout(() => !navigator.onLine && no(new Error("You're offline and the query engine isn't saved on this device yet. Open dataloom once with a connection.")), 12000));
+      stuck.catch(() => {});
+      await Promise.race([db.instantiate(bundle.mainModule, bundle.pthreadWorker), stuck]);
       await db.open({ query: { castBigIntToDouble: true, castDecimalToDouble: true, castTimestampToDate: true } });
       const conn = await db.connect();
       return { db, conn };
@@ -131,7 +144,7 @@ export function jsonToRows(text: string): { columns: string[]; rows: Record<stri
   return { columns, rows };
 }
 
-export async function loadFileTable(name: string, content: string | ArrayBuffer, format: "csv" | "json" | "parquet") {
+export async function loadFileTable(name: string, content: string | ArrayBuffer, format: "csv" | "json" | "parquet", types?: Record<string, string>) {
   const { db, conn } = await getDuck();
   const file = `__file_${name}.csv`;
   let csv = typeof content === "string" ? content : "";
@@ -142,9 +155,11 @@ export async function loadFileTable(name: string, content: string | ArrayBuffer,
     csv = rowsToCSV(columns, rows);
     extra = `, nullstr='${NULL_MARK}'`;
   }
+  const q = (x: string) => `'${x.replace(/'/g, "''")}'`;
+  const typed = types && Object.keys(types).length ? `, types={${Object.entries(types).map(([c, t]) => `${q(c)}: ${q(t)}`).join(", ")}}` : "";
   await db.registerFileText(file, csv);
   await serial(async () => {
-    await conn.query(`CREATE OR REPLACE TABLE "${name}" AS SELECT * FROM read_csv('${file}', header=true, sample_size=-1${extra})`);
+    await conn.query(`CREATE OR REPLACE TABLE "${name}" AS SELECT * FROM read_csv('${file}', header=true, sample_size=-1${extra}${typed})`);
     await conn.query(`CREATE OR REPLACE VIEW "${name}__raw" AS SELECT * FROM read_csv('${file}', header=true, all_varchar=true${extra})`);
   });
 }

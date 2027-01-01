@@ -1,6 +1,9 @@
 import { mapType, quoteIdent, toDuckType } from "./ddl";
-import { toDuck } from "./dialect";
+import { castTypes, fromDuck, strptimeTo, toDuck, translate, tsqlParse } from "./dialect";
 import type { Column, Dialect, Table } from "./types";
+
+/** Dialect an expression was written in. "duckdb" is the neutral form used by imports. */
+export type Lang = Dialect | "duckdb";
 
 export type Rule = "direct" | "trim" | "upper" | "lower" | "cast" | "default" | "parse_date" | "constant" | "custom";
 
@@ -9,7 +12,7 @@ export const RULES: { id: Rule; label: string; hint: string; needsArg?: string }
   { id: "trim", label: "Trim", hint: "Remove leading and trailing spaces." },
   { id: "upper", label: "Trim + upper", hint: "Trim and upper-case, for codes." },
   { id: "lower", label: "Trim + lower", hint: "Trim and lower-case." },
-  { id: "cast", label: "Cast to target type", hint: "Convert to the target column's type." },
+  { id: "cast", label: "Cast to type", hint: "Convert to the target column's type." },
   { id: "default", label: "Default if null", hint: "Use a fallback when the source is empty.", needsArg: "Default value" },
   { id: "parse_date", label: "Parse date/time", hint: "Read text dates with a format such as %Y%m%d or %d/%m/%Y.", needsArg: "Format, e.g. %Y%m%d%H%M" },
   { id: "constant", label: "Constant", hint: "Same value on every row; no source needed.", needsArg: "Value" },
@@ -23,6 +26,34 @@ export interface MapRow {
   arg: string;
   note: string;
   auto?: number; // confidence of the automatic match, 0-100
+  /** custom rules only: the dialect the expression was written in, so it can follow a dialect switch */
+  lang?: Lang;
+}
+
+export type LoadMode = "append" | "full" | "merge" | "scd2";
+
+/** How the mapped rows reach the target. Column names are target columns. */
+export interface LoadConfig {
+  mode: LoadMode;
+  /** business key that identifies a row (merge and history) */
+  keys: string[];
+  /** column that says which version of a row is newest */
+  order?: string;
+  /** read only rows newer than the newest one already loaded */
+  incremental?: boolean;
+  /** history columns on the target */
+  from: string;
+  to: string;
+  current: string;
+}
+
+/** A join that doesn't follow a foreign key. */
+export interface ExtraJoin {
+  id: string;
+  table: string;
+  kind: "left" | "inner";
+  /** left: `${nodeKey}::${column}`, or `expr:…` for an expression in the neutral form. right: column on `table` */
+  on: { left: string; right: string }[];
 }
 
 export interface Mapping {
@@ -32,6 +63,13 @@ export interface Mapping {
   driver: string;
   rows: MapRow[];
   updatedAt: number;
+  load?: LoadConfig;
+  joins?: ExtraJoin[];
+  /** row filter; refers to tables by alias (d is the source) */
+  filter?: string;
+  filterLang?: Lang;
+  /** where the mapping came from, when it was imported */
+  origin?: string;
 }
 
 /** A table reachable from the driver through foreign keys (many-to-one only, so rows never multiply). */
@@ -43,9 +81,11 @@ export interface JoinNode {
   fkColumn?: string; // column on the parent node's table
   pkColumn?: string; // column on this table
   label: string;
+  /** set for joins added by hand or by an import */
+  extra?: ExtraJoin;
 }
 
-export function joinTree(driver: Table, tables: Table[], depth = 2): JoinNode[] {
+export function joinTree(driver: Table, tables: Table[], depth = 3, joins: ExtraJoin[] = []): JoinNode[] {
   const byName = new Map(tables.map((t) => [t.name, t]));
   const out: JoinNode[] = [{ key: "d", table: driver.name, alias: "d", label: driver.name }];
   let frontier = [out[0]];
@@ -65,6 +105,9 @@ export function joinTree(driver: Table, tables: Table[], depth = 2): JoinNode[] 
     }
     frontier = next;
   }
+  joins.forEach((x, i) => {
+    if (byName.has(x.table)) out.push({ key: `x:${x.id}`, table: x.table, alias: `x${i + 1}`, parent: x.on[0] && !x.on[0].left.startsWith("expr:") ? x.on[0].left.split("::")[0] : "d", label: `${x.table} (added join)`, extra: x });
+  });
   return out;
 }
 
@@ -137,14 +180,6 @@ export function autoMap(target: Table, opts: SourceOption[], keep: MapRow[] = []
 
 // ---------------- SQL generation ----------------
 
-function strptimeTo(fmt: string, d: Dialect): string {
-  if (d === "bigquery") return fmt;
-  const sfpg: Record<string, string> = { "%Y": "YYYY", "%y": "YY", "%m": "MM", "%d": "DD", "%H": "HH24", "%M": "MI", "%S": "SS", "%b": "MON", "%f": "FF" };
-  const spark: Record<string, string> = { "%Y": "yyyy", "%y": "yy", "%m": "MM", "%d": "dd", "%H": "HH", "%M": "mm", "%S": "ss", "%b": "MMM", "%f": "SSSSSS" };
-  const map = d === "databricks" ? spark : sfpg;
-  return fmt.replace(/%[a-zA-Z]/g, (t) => map[t] ?? t);
-}
-
 function literal(v: string, c: Column | undefined): string {
   const t = v.trim();
   if (/^'.*'$/.test(t) || /^null$/i.test(t)) return t;
@@ -165,12 +200,20 @@ export function context(m: Mapping, tables: Table[], dialect: Dialect): Ctx | nu
   const target = tables.find((t) => t.name === m.target);
   const driver = tables.find((t) => t.name === m.driver);
   if (!target || !driver) return null;
-  const nodes = joinTree(driver, tables);
+  const nodes = joinTree(driver, tables, 3, m.joins);
   return { target, driver, nodes, options: sourceOptions(nodes, tables), dialect };
 }
 
+/** Move an expression from the dialect it was written in to another one. */
+export function inDialect(expr: string, from: Lang, to: Lang): string {
+  if (from === to) return expr;
+  if (to === "duckdb") return toDuck(expr, from).sql;
+  if (from === "duckdb") return castTypes(fromDuck(expr, to).sql, to);
+  return translate(expr, from, to).sql;
+}
+
 /** The value expression for one row, in the given dialect ("duckdb" for the sandbox). */
-export function rowExpr(r: MapRow, ctx: Ctx, d: Dialect | "duckdb"): string | null {
+export function rowExpr(r: MapRow, ctx: Ctx, d: Lang): string | null {
   const tc = ctx.target.columns.find((c) => c.name === r.target);
   const opt = ctx.options.find((o) => o.value === r.source);
   const qd = d === "duckdb" ? "postgres" : d;
@@ -214,47 +257,70 @@ export function rowExpr(r: MapRow, ctx: Ctx, d: Dialect | "duckdb"): string | nu
         case "databricks":
           return asDate ? `TO_DATE(TRIM(${e}), '${strptimeTo(fmt, d)}')` : `TO_TIMESTAMP(TRIM(${e}), '${strptimeTo(fmt, d)}')`;
         case "tsql":
-          return `TRY_CONVERT(${asDate ? "DATE" : "DATETIME2"}, TRIM(${e})) /* format ${fmt}: add a CONVERT style if needed */`;
+          return tsqlParse(`TRIM(${e})`, fmt, asDate ? "DATE" : "DATETIME2");
       }
       return null;
     }
     case "custom": {
       if (!r.arg.trim()) return null;
-      const body = r.arg.replaceAll("{src}", src);
-      // custom expressions are written in the workspace dialect; the sandbox translates them
-      return d === "duckdb" ? toDuck(body, ctx.dialect).sql : body;
+      const lang = r.lang ?? ctx.dialect;
+      const own = opt ? `${opt.node.alias}.${quoteIdent(opt.column.name, lang === "duckdb" ? "postgres" : lang)}` : "NULL";
+      return inDialect(r.arg.replaceAll("{src}", own), lang, d);
     }
   }
 }
 
 function neededNodes(m: Mapping, ctx: Ctx): JoinNode[] {
   const keys = new Set<string>();
+  const add = (k: string) => {
+    if (!k || k === "d" || keys.has(k)) return;
+    const n = ctx.nodes.find((x) => x.key === k);
+    if (!n) return;
+    keys.add(k);
+    if (n.extra) n.extra.on.forEach((o) => (o.left.startsWith("expr:") ? byAlias(o.left) : add(o.left.split("::")[0])));
+    else if (n.parent) add(n.parent);
+  };
+  const byAlias = (text: string): void => {
+    for (const n of ctx.nodes) if (new RegExp(`\\b${n.alias}\\.`).test(text)) add(n.key);
+  };
   for (const r of m.rows) {
-    const k = r.source.split("::")[0];
-    if (!k) continue;
-    let cur: string | undefined = k;
-    while (cur && cur !== "d") {
-      keys.add(cur);
-      cur = ctx.nodes.find((n) => n.key === cur)?.parent;
-    }
-    // custom expressions may name other joins by alias
-    if (r.rule === "custom") for (const n of ctx.nodes) if (new RegExp(`\\b${n.alias}\\.`).test(r.arg)) keys.add(n.key);
+    add(r.source.split("::")[0]);
+    if (r.rule === "custom") byAlias(r.arg); // custom expressions may name other joins by alias
   }
+  if (m.filter) byAlias(m.filter);
+  for (const n of ctx.nodes) if (n.extra?.kind === "inner") add(n.key); // an inner join always decides which rows survive
   return ctx.nodes.filter((n) => n.key !== "d" && keys.has(n.key));
 }
 
-function fromClause(m: Mapping, ctx: Ctx, tableRef: (t: string) => string, qd: Dialect): string {
+/** The ON condition for a join, as text. */
+export function joinOn(n: JoinNode, ctx: Ctx, d: Lang): string {
+  const qd = d === "duckdb" ? "postgres" : d;
+  const alias = (k: string) => ctx.nodes.find((x) => x.key === k)?.alias ?? "d";
+  if (n.extra)
+    return (
+      n.extra.on
+        .map((o) => {
+          if (o.left.startsWith("expr:")) return `${n.alias}.${quoteIdent(o.right, qd)} = ${inDialect(o.left.slice(5), "duckdb", d)}`;
+          const [k, c] = o.left.split("::");
+          return `${n.alias}.${quoteIdent(o.right, qd)} = ${alias(k)}.${quoteIdent(c ?? "", qd)}`;
+        })
+        .join(" AND ") || (qd === "tsql" ? "1 = 1" : "TRUE")
+    );
+  return `${n.alias}.${quoteIdent(n.pkColumn!, qd)} = ${alias(n.parent!)}.${quoteIdent(n.fkColumn!, qd)}`;
+}
+
+/** FROM, joins and the mapping's own filter. `where` adds further conditions. */
+export function fromClause(m: Mapping, ctx: Ctx, tableRef: (t: string) => string, d: Lang, where: string[] = []): string {
   const lines = [`FROM ${tableRef(ctx.driver.name)} AS d`];
-  for (const n of neededNodes(m, ctx)) {
-    const parent = ctx.nodes.find((x) => x.key === n.parent)!;
-    lines.push(`LEFT JOIN ${tableRef(n.table)} AS ${n.alias}\n  ON ${n.alias}.${quoteIdent(n.pkColumn!, qd)} = ${parent.alias}.${quoteIdent(n.fkColumn!, qd)}`);
-  }
+  for (const n of neededNodes(m, ctx)) lines.push(`${n.extra?.kind === "inner" ? "INNER" : "LEFT"} JOIN ${tableRef(n.table)} AS ${n.alias}\n  ON ${joinOn(n, ctx, d)}`);
+  const conds = [m.filter?.trim() ? `(${inDialect(m.filter.trim(), m.filterLang ?? ctx.dialect, d)})` : "", ...where].filter(Boolean);
+  if (conds.length) lines.push(`WHERE ${conds.join("\n  AND ")}`);
   return lines.join("\n");
 }
 
-export function selectList(m: Mapping, ctx: Ctx, d: Dialect | "duckdb"): string[] {
+export function selectList(m: Mapping, ctx: Ctx, d: Lang, skip: string[] = []): string[] {
   const qd = d === "duckdb" ? "postgres" : d;
-  return ctx.target.columns.map((tc) => {
+  return ctx.target.columns.filter((c) => !skip.includes(c.name)).map((tc) => {
     const r = m.rows.find((x) => x.target === tc.name);
     const e = r ? rowExpr(r, ctx, d) : null;
     return `${e ?? "NULL"} AS ${quoteIdent(tc.name, qd)}`;
@@ -263,43 +329,7 @@ export function selectList(m: Mapping, ctx: Ctx, d: Dialect | "duckdb"): string[
 
 /** Query used by the sandbox preview and checks. */
 export function previewSQL(m: Mapping, ctx: Ctx): string {
-  return `SELECT\n  ${selectList(m, ctx, "duckdb").join(",\n  ")}\n${fromClause(m, ctx, (t) => `"${t}"`, "postgres")}`;
-}
-
-export function insertSQL(m: Mapping, ctx: Ctx, d: Dialect): string {
-  const cols = ctx.target.columns.map((c) => quoteIdent(c.name, d));
-  const unmapped = ctx.target.columns.filter((c) => !m.rows.some((r) => r.target === c.name && rowExpr(r, ctx, d)));
-  return [
-    `-- ${m.name}: load ${ctx.target.name} from ${ctx.driver.name}`,
-    `-- Generated by dataloom from the source-to-target mapping.${unmapped.length ? `\n-- Unmapped (loaded as NULL): ${unmapped.map((c) => c.name).join(", ")}` : ""}`,
-    `INSERT INTO ${quoteIdent(ctx.target.name, d)} (${cols.join(", ")})`,
-    `SELECT\n  ${selectList(m, ctx, d).join(",\n  ")}`,
-    fromClause(m, ctx, (t) => quoteIdent(t, d), d) + ";",
-  ].join("\n");
-}
-
-export function dbtModel(m: Mapping, ctx: Ctx, d: Dialect): { sql: string; yml: string } {
-  const sql = [
-    `{{ config(materialized='table') }}`,
-    ``,
-    `-- ${m.name}: ${ctx.target.name} from ${ctx.driver.name} (generated by dataloom)`,
-    `select\n  ${selectList(m, ctx, d).join(",\n  ")}`,
-    fromClause(m, ctx, (t) => `{{ ref('${t}') }}`, d).replace(/^FROM/m, "from").replace(/LEFT JOIN/g, "left join").replace(/ ON /g, " on ").replace(/\n  ON /g, "\n  on "),
-  ].join("\n");
-  const y = ["version: 2", "", "models:", `  - name: ${ctx.target.name}`, `    description: "Built from ${ctx.driver.name} by the ${m.name.replace(/"/g, "'")} mapping"`, "    columns:"];
-  for (const c of ctx.target.columns) {
-    const r = m.rows.find((x) => x.target === c.name);
-    const opt = ctx.options.find((o) => o.value === r?.source);
-    const desc = [r?.note, opt ? `From ${opt.node.table}.${opt.column.name}${r && r.rule !== "direct" ? ` (${RULES.find((x) => x.id === r.rule)?.label.toLowerCase()})` : ""}` : r?.rule === "constant" ? `Constant ${r.arg}` : ""].filter(Boolean).join(". ");
-    y.push(`      - name: ${c.name}`);
-    if (desc) y.push(`        description: ${JSON.stringify(desc)}`);
-    const tests: string[] = [];
-    if (c.pk || c.nullable === false) tests.push("          - not_null");
-    if (c.pk) tests.push("          - unique");
-    if (c.fk) tests.push("          - relationships:", `              to: ref('${c.fk.table}')`, `              field: ${c.fk.column}`);
-    if (tests.length) y.push("        tests:", ...tests);
-  }
-  return { sql: sql + "\n", yml: y.join("\n") + "\n" };
+  return `SELECT\n  ${selectList(m, ctx, "duckdb").join(",\n  ")}\n${fromClause(m, ctx, (t) => `"${t}"`, "duckdb")}`;
 }
 
 // ---------------- STTM sheet ----------------
@@ -316,7 +346,8 @@ export function sttmRows(m: Mapping, ctx: Ctx, d: Dialect): string[][] {
       let cur: JoinNode | undefined = opt.node;
       while (cur && cur.key !== "d") {
         const parent: JoinNode | undefined = ctx.nodes.find((n) => n.key === cur!.parent);
-        path.unshift(`${parent?.table}.${cur.fkColumn} = ${cur.table}.${cur.pkColumn}`);
+        if (cur.extra) path.unshift(cur.extra.on.map((o) => o.left.startsWith("expr:") ? `${o.left.slice(5)} = ${cur!.table}.${o.right}` : `${ctx.nodes.find((n) => n.key === o.left.split("::")[0])?.table ?? "?"}.${o.left.split("::")[1]} = ${cur!.table}.${o.right}`).join(" AND "));
+        else path.unshift(`${parent?.table}.${cur.fkColumn} = ${cur.table}.${cur.pkColumn}`);
         cur = parent;
       }
     }
@@ -353,10 +384,10 @@ export interface Check {
 }
 
 /** SQL for the sandbox checks: cast failures, nulls in required columns, duplicate keys, orphan foreign keys. */
-export function checkQueries(m: Mapping, ctx: Ctx, tables: Table[]): { sql: string; describe: (row: Record<string, unknown>) => Check[] } {
-  const sel = selectList(m, ctx, "duckdb");
+export function checkQueries(m: Mapping, ctx: Ctx, tables: Table[], skip: string[] = []): { sql: string; describe: (row: Record<string, unknown>) => Check[] } {
+  const sel = selectList(m, ctx, "duckdb", skip);
   const parts: string[] = ["COUNT(*) AS n_rows"];
-  const tcols = ctx.target.columns;
+  const tcols = ctx.target.columns.filter((c) => !skip.includes(c.name));
   tcols.forEach((c, i) => {
     const q = `"${c.name}"`;
     parts.push(`COUNT(*) FILTER (WHERE ${q} IS NOT NULL AND TRY_CAST(${q} AS ${toDuckType(c.type)}) IS NULL) AS bad${i}`);
@@ -364,7 +395,7 @@ export function checkQueries(m: Mapping, ctx: Ctx, tables: Table[]): { sql: stri
     if (c.pk) parts.push(`COUNT(${q}) - COUNT(DISTINCT ${q}) AS dup${i}`);
     if (c.fk && tables.some((t) => t.name === c.fk!.table)) parts.push(`COUNT(*) FILTER (WHERE ${q} IS NOT NULL AND CAST(${q} AS VARCHAR) NOT IN (SELECT CAST("${c.fk.column}" AS VARCHAR) FROM "${c.fk.table}" WHERE "${c.fk.column}" IS NOT NULL)) AS orph${i}`);
   });
-  const sql = `WITH out AS (\nSELECT\n  ${sel.join(",\n  ")}\n${fromClause(m, ctx, (t) => `"${t}"`, "postgres")}\n)\nSELECT ${parts.join(", ")} FROM out`;
+  const sql = `WITH out AS (\nSELECT\n  ${sel.join(",\n  ")}\n${fromClause(m, ctx, (t) => `"${t}"`, "duckdb")}\n)\nSELECT ${parts.join(", ")} FROM out`;
   return {
     sql,
     describe: (row) => {
@@ -391,43 +422,23 @@ export function checkQueries(m: Mapping, ctx: Ctx, tables: Table[]): { sql: stri
   };
 }
 
-// ---------------- demo ----------------
-
-/** A raw EDI 214 extract (one row per AT7 status segment) with typical problems. */
-export function demoEdi214(): string {
-  let seed = 214;
-  const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
-  const codes = ["X3", "AF", "X6", "X6", "X1", "D1"];
-  const cities = ["BENGALURU", "Chennai", "MUMBAI", "Pune ", "Hyderabad", "DELHI"];
-  const lines = ["isa_control_no,shipment_id,scac,at7_status_code,at7_reason_code,at7_date_time,ms1_city,ms1_country,l11_reference"];
-  for (let i = 0; i < 240; i++) {
-    const ship = rnd() < 0.03 ? 90000 + i : 1 + Math.floor(rnd() * 600); // a few ids the TMS has never seen
-    let code = codes[Math.floor(rnd() * codes.length)];
-    if (rnd() < 0.06) code = ` ${code.toLowerCase()}`;
-    const reason = rnd() < 0.8 ? "NS" : rnd() < 0.5 ? "" : "AG";
-    const d = new Date(Date.UTC(2026, 10, 1) + Math.floor(rnd() * 55 * 24 * 60) * 60000);
-    let dt = d.toISOString().slice(0, 16).replace(/[-T:]/g, "");
-    if (rnd() < 0.02) dt = "000000000000"; // bad date from the carrier
-    const city = cities[Math.floor(rnd() * cities.length)];
-    lines.push([100000 + i, ship, ["SWFT", "BLHL", "NSLG", "DLVF"][Math.floor(rnd() * 4)], code, reason, dt, city, "IN", `PO-${400000 + Math.floor(rnd() * 99999)}`].join(","));
+/**
+ * Tables made from a mapping sheet or an ETL export start with invented rows. Shape those rows
+ * like the mapping says the source looks, so the checks speak about the mapping and not about the filler.
+ */
+export function shapeStandIns(mappings: Mapping[], made: Table[]) {
+  const by = new Map(made.map((t) => [t.name.toLowerCase(), t]));
+  for (const m of mappings) {
+    const src = by.get(m.driver.toLowerCase());
+    if (!src) continue;
+    const target = made.find((t) => t.name === m.target);
+    for (const r of m.rows) {
+      const [node, name] = r.source.split("::");
+      const c = node === "d" ? src.columns.find((x) => x.name === name) : undefined;
+      if (!c) continue;
+      if (r.rule === "parse_date" && r.arg && c.category === "string") c.dateText = r.arg;
+      const tc = target?.columns.find((x) => x.name === r.target);
+      if (tc && (tc.pk || tc.nullable === false) && r.rule !== "default") c.nullable = false;
+    }
   }
-  return lines.join("\n");
-}
-
-export function demoMapping(id: string): Mapping {
-  return {
-    id,
-    name: "EDI 214 to shipment_events",
-    target: "shipment_events",
-    driver: "raw_edi_214",
-    updatedAt: Date.now(),
-    rows: [
-      { target: "event_id", source: "d::isa_control_no", rule: "cast", arg: "", note: "ISA control number is unique per status message" },
-      { target: "shipment_id", source: "d::shipment_id", rule: "direct", arg: "", note: "B10 shipment id from the carrier" },
-      { target: "edi_status_code", source: "d::at7_status_code", rule: "upper", arg: "", note: "AT7-01 status code; carriers send mixed case" },
-      { target: "reason_code", source: "d::at7_reason_code", rule: "default", arg: "NS", note: "AT7-02; NS (normal status) when blank" },
-      { target: "event_at", source: "d::at7_date_time", rule: "parse_date", arg: "%Y%m%d%H%M", note: "AT7-05 date + AT7-06 time, local to the event city" },
-      { target: "city", source: "d::ms1_city", rule: "trim", arg: "", note: "MS1-01 city" },
-    ],
-  };
 }

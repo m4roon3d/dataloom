@@ -238,7 +238,8 @@ export function resolveKeys(tables: Table[]) {
         const target = byName.get(cand);
         if (target && target !== t) {
           const pk = target.columns.find((x) => x.pk) || target.columns.find((x) => x.name.toLowerCase() === c.name.toLowerCase());
-          if (pk) {
+          // a number never refers to a text key, whatever the names suggest
+          if (pk && (pk.category === "number") === (c.category === "number")) {
             c.fk = { table: target.name, column: pk.name, inferred: true };
             break;
           }
@@ -341,6 +342,22 @@ export function duckCreateTable(t: Table): string {
   return `CREATE OR REPLACE TABLE "${t.name}" (${cols})`;
 }
 
+/** DDL that keeps types, keys and descriptions exactly as the workspace holds them, so it can be parsed back without loss. */
 export function tablesToDDLText(tables: Table[]): string {
-  return generateDDL(tables, "postgres", { dataset: "" }).replace(/CREATE TABLE IF NOT EXISTS \./g, "CREATE TABLE ").replace(/REFERENCES \./g, "REFERENCES ");
+  const q = (n: string) => quoteIdent(n, "postgres");
+  return tables
+    .map((t) => {
+      const pks = t.columns.filter((c) => c.pk);
+      const lines = t.columns.map((c) => {
+        let l = `  ${q(c.name)} ${c.type}`;
+        if (c.pk && pks.length === 1) l += " PRIMARY KEY";
+        else if (c.nullable === false) l += " NOT NULL";
+        if (c.fk && !c.fk.inferred) l += ` REFERENCES ${q(c.fk.table)}(${q(c.fk.column)})`;
+        if (c.comment) l += ` COMMENT '${c.comment.replace(/'/g, "''")}'`;
+        return l;
+      });
+      if (pks.length > 1) lines.push(`  PRIMARY KEY (${pks.map((c) => q(c.name)).join(", ")})`);
+      return `CREATE TABLE ${q(t.name)} (\n${lines.join(",\n")}\n);`;
+    })
+    .join("\n\n");
 }

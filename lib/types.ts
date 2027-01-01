@@ -24,6 +24,8 @@ export interface Column {
   fk?: ForeignKeyRef;
   nullable?: boolean;
   comment?: string;
+  /** text that holds a date, in this strftime format. Lets made-up rows look like the real thing. */
+  dateText?: string;
 }
 
 export type TableSource = "ddl" | "sample" | "file";
@@ -38,6 +40,10 @@ export interface Table {
   /** For file-backed tables: the IndexedDB key and format */
   fileKey?: string;
   fileFormat?: "csv" | "json" | "parquet";
+  /** column types the file states itself, which the CSV reader must not guess again */
+  fileTypes?: Record<string, string>;
+  /** where the rows came from, when not a plain file */
+  origin?: "excel" | "edi";
   description?: string;
 }
 

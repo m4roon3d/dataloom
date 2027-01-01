@@ -1,28 +1,30 @@
 "use client";
-import { AlertTriangle, ArrowRightLeft, BarChart3, BookmarkPlus, Bot, Check, ChevronDown, Clock, Copy, Download, FileCode2, Lightbulb, ListTree, Loader2, Play, Sparkles, Table2, Trash2, Wand2, Zap } from "lucide-react";
+import { BookmarkPlus, ChevronDown, Copy, Download, Play, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import CodeEditor from "@/components/CodeEditor";
 import ResultChart from "@/components/ResultChart";
 import ResultTable, { CsvButton, download } from "@/components/ResultTable";
-import { Badge, Button, cx, Empty, Kbd, Panel, Select, Tabs } from "@/components/ui";
+import { Button, cx, Empty, fieldClass, IconButton, Notice, Segmented, Select, Tabs } from "@/components/ui";
 import { chat, generate, schemaContext } from "@/lib/ai/client";
 import { explainQuery, type Explanation } from "@/lib/ai/explain";
 import { toDuck, translate } from "@/lib/dialect";
 import { runQuery } from "@/lib/duckdb";
 import { uid, useRuntime, useSettings, useWorkspace, type AiTarget } from "@/lib/store";
+import { activeWorkspaceId } from "@/lib/workspaces";
 import { DIALECTS, type CodeFile, type Dialect, type QueryResult, type SnippetKind } from "@/lib/types";
 
 const TARGETS: { id: AiTarget; label: string; short: string }[] = [
-  { id: "sql", label: "SQL Query", short: "SQL" },
-  { id: "dbt", label: "dbt Model + schema.yml", short: "dbt" },
-  { id: "pyspark", label: "PySpark ETL", short: "PySpark" },
-  { id: "ddl", label: "Snowflake/BigQuery DDL", short: "DDL" },
+  { id: "sql", label: "A SQL query", short: "SQL" },
+  { id: "dbt", label: "A dbt model with tests", short: "dbt" },
+  { id: "pyspark", label: "A PySpark job", short: "PySpark" },
+  { id: "ddl", label: "CREATE TABLE for the warehouse", short: "DDL" },
 ];
 
 const EXAMPLES: Record<string, string[]> = {
   ecommerce: ["Monthly revenue by country for the last 12 months", "Top 10 customers by total amount", "Month over month revenue growth", "Top 3 products per category by revenue", "Customers who never placed an order", "Average order value by product category in 2026"],
   saas: ["Daily active users in the last 30 days", "Monthly retention cohorts", "Total MRR by plan", "Number of logins per account name this year", "Events by platform and month", "Accounts without subscriptions"],
   fintech: ["Total transaction amount by txn_type and month", "Top 5 merchants by amount in the last 90 days", "Count of failed transactions by currency", "Customers without ledger accounts", "Running total of deposits by month", "Average transaction amount by country"],
+  logistics: ["Total freight charge by month", "Top 10 carriers by total amount", "Number of shipments per equipment type", "Average distance by carrier", "Shipments without events"],
 };
 
 function stripJinja(sql: string) {
@@ -33,10 +35,13 @@ function stripJinja(sql: string) {
     .replace(/\{\{[\s\S]*?\}\}|\{%[\s\S]*?%\}/g, "");
 }
 
-// survive navigation between modules
-const cache: { prompt: string; target: AiTarget; files: CodeFile[]; active: number; notes: string[]; sources: string[]; result: (QueryResult & { total?: number }) | null } = { prompt: "", target: "sql", files: [], active: 0, notes: [], sources: [], result: null };
+// survives navigation between pages, one per workspace
+const caches = new Map<string, Cache>();
+interface Cache { prompt: string; target: AiTarget; files: CodeFile[]; active: number; notes: string[]; sources: string[]; result: (QueryResult & { total?: number }) | null }
+const cacheFor = (id: string) => caches.get(id) ?? (caches.set(id, { prompt: "", target: "sql", files: [], active: 0, notes: [], sources: [], result: null }), caches.get(id)!);
 
 export default function SqlLabModule() {
+  const cache = cacheFor(activeWorkspaceId());
   const tables = useWorkspace((s) => s.activeTables);
   const dialect = useWorkspace((s) => s.activeDialect);
   const sampleId = useWorkspace((s) => s.activeSampleId);
@@ -65,12 +70,11 @@ export default function SqlLabModule() {
   const [aiExplain, setAiExplain] = useState<string | null>(null);
   const [aiExplainBusy, setAiExplainBusy] = useState(false);
   const [showCtx, setShowCtx] = useState(false);
-  const [copied, setCopied] = useState(false);
   const promptRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     Object.assign(cache, { prompt, target, files, active, notes, sources, result });
-  }, [prompt, target, files, active, notes, sources, result]);
+  }, [cache, prompt, target, files, active, notes, sources, result]);
 
   const file = files[active];
   const isSql = file?.language === "sql";
@@ -187,7 +191,7 @@ export default function SqlLabModule() {
     const title = files[0].name.replace(/^.*\//, "").replace(/\.\w+$/, "");
     const used = sources.length ? sources : tables.filter((t) => new RegExp(`\\b${t.name}\\b`, "i").test(files.map((f) => f.content).join("\n"))).map((t) => t.name);
     useWorkspace.getState().saveSnippet({ id: uid(), title, kind, dialect, prompt, files, createdAt: Date.now(), sources: used });
-    toast(`Saved "${title}". It now shows in the lineage view.`);
+    toast(`Saved ${title}. Lineage now shows what it reads.`);
   };
 
   const askAi = async () => {
@@ -208,212 +212,179 @@ export default function SqlLabModule() {
   const examples = EXAMPLES[sampleId ?? ""] ?? (tables.length ? [`How many rows are in ${tables[0].name} by month`, `Top 10 ${tables[0].name} by ${tables[0].columns.find((c) => c.category === "number" && !c.pk)?.name ?? "count"}`, `Find duplicate ${tables[0].columns[0].name} values in ${tables[0].name}`] : []);
   const ctxText = useMemo(() => schemaContext(tables), [tables]);
 
+  const name = DIALECTS.find((d) => d.id === dialect)!.label;
+  const dot = { cte: "bg-note-400", scan: "bg-silk-400", join: "bg-thread-400", filter: "bg-warn-400", aggregate: "bg-good-400", window: "bg-note-400", having: "bg-warn-400", sort: "bg-silk-400", limit: "bg-silk-400", project: "bg-silk-500" } as const;
+  const openSnippet = (x: (typeof snippets)[number]) => {
+    setFiles(x.files);
+    setActive(0);
+    setPrompt(x.prompt ?? "");
+    setTarget(x.kind === "dbt" ? "dbt" : x.kind === "pyspark" || x.kind === "python" ? "pyspark" : x.kind === "ddl" ? "ddl" : "sql");
+    if (x.dialect !== dialect) useWorkspace.getState().setDialect(x.dialect);
+    setSide("explain");
+  };
+
   return (
-    <div className="flex h-full flex-col gap-3 p-3 md:p-4">
-      {/* prompt bar */}
-      <div className="rounded-2xl border border-ink-600 bg-ink-900/80 p-2 shadow-[0_0_0_1px_rgba(34,211,238,.05)]">
-        <div className="flex flex-col gap-2 lg:flex-row lg:items-start">
-          <div className="flex min-w-0 flex-1 items-start gap-2 rounded-xl bg-ink-850 px-3 py-2 ring-1 ring-ink-700 focus-within:ring-cyan-400/40">
-            <Wand2 className="mt-1 size-4 shrink-0 text-cyan-400" />
-            <textarea
-              ref={promptRef}
-              value={prompt}
-              rows={2}
-              onChange={(e) => setPrompt(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  doGenerate();
-                }
-              }}
-              placeholder="Ask in plain English, e.g. monthly revenue by country for the last 12 months"
-              className="min-h-[44px] w-full resize-none bg-transparent text-sm leading-relaxed text-zinc-100 outline-none placeholder:text-zinc-600"
-            />
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="hidden sm:block">
-              <Tabs value={target} onChange={setTarget} items={TARGETS.map((t) => ({ id: t.id, label: t.short }))} />
-            </div>
-            <Select className="sm:hidden" value={target} onChange={setTarget} options={TARGETS.map((t) => ({ id: t.id, label: t.label }))} />
-            <Button variant="primary" onClick={() => doGenerate()} loading={genBusy} className="flex-1 sm:flex-none">
-              {!genBusy && <Sparkles className="size-4" />} Generate
+    <div className="flex min-h-full flex-col lg:h-full">
+      {/* the question */}
+      <div className="shrink-0 border-b border-ink-700 px-4 py-4 md:px-6">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-start">
+          <textarea
+            ref={promptRef}
+            aria-label="Your question"
+            value={prompt}
+            rows={1}
+            onChange={(e) => setPrompt(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                doGenerate();
+              }
+            }}
+            placeholder="Ask in plain English, such as monthly revenue by country for the last 12 months"
+            className={cx(fieldClass, "field-sizing-content h-auto max-h-40 min-h-11 flex-1 resize-none py-2.5 text-base leading-snug pointer-coarse:h-auto")}
+          />
+          <div className="flex items-center gap-2 lg:h-11">
+            <Segmented label="Write it as" value={target} onChange={setTarget} items={TARGETS.map((t) => ({ id: t.id, label: t.short, title: t.label }))} className="min-w-0 max-lg:flex-1" />
+            <Button variant="primary" onClick={() => doGenerate()} loading={genBusy}>
+              Write it
             </Button>
           </div>
         </div>
-        <div className="mt-2 flex flex-wrap items-center gap-1.5 px-1">
-          <button onClick={() => setShowCtx((v) => !v)} className="inline-flex items-center gap-1 rounded-md border border-ink-600 bg-ink-850 px-2 py-1 text-[11px] text-zinc-400 hover:text-zinc-200">
-            <Table2 className="size-3" /> Context: {tables.length} tables · {DIALECTS.find((d) => d.id === dialect)!.label} · {aiMode === "demo" ? "Demo AI" : "Live AI"}
-            <ChevronDown className={cx("size-3 transition-transform", showCtx && "rotate-180")} />
-          </button>
-          {examples.slice(0, 6).map((e) => (
-            <button key={e} onClick={() => (setPrompt(e), doGenerate(e, target))} className="rounded-full border border-ink-600 px-2.5 py-1 text-[11px] text-zinc-400 hover:border-cyan-400/40 hover:text-cyan-200">
+        <div className="mt-3 flex flex-wrap items-baseline gap-x-5 gap-y-1.5 text-xs">
+          {examples.slice(0, 4).map((e) => (
+            <button key={e} type="button" onClick={() => (setPrompt(e), doGenerate(e, target))} className="rounded-sm text-left text-silk-400 transition-colors hover:text-thread-200 max-sm:[&:nth-child(n+3)]:hidden">
               {e}
             </button>
           ))}
+          <button type="button" aria-expanded={showCtx} onClick={() => setShowCtx((v) => !v)} className="ml-auto inline-flex items-center gap-1 rounded-sm text-silk-500 hover:text-silk-200">
+            {aiMode === "demo" ? "Built-in writer" : "Live AI"} sees {tables.length} tables <ChevronDown className={cx("size-3 transition-transform", showCtx && "rotate-180")} />
+          </button>
         </div>
-        {showCtx && <pre className="mt-2 max-h-56 overflow-auto rounded-lg border border-ink-700 bg-ink-950 p-3 font-mono text-[10.5px] leading-relaxed text-zinc-400">{`-- Injected into every prompt (dialect: ${dialect})\n${ctxText}`}</pre>}
-        {genErr && <div className="mt-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">{genErr}</div>}
+        {showCtx && (
+          <div className="mt-3">
+            <pre className="max-h-56 overflow-auto rounded-md border border-ink-700 bg-ink-900 p-3 font-mono text-xs leading-relaxed text-silk-400">{ctxText || "No tables in this workspace yet."}</pre>
+            <button type="button" onClick={() => useSettings.getState().set({ settingsOpen: true })} className="mt-2 rounded-sm text-xs text-thread-300 hover:text-thread-200">
+              {aiMode === "demo" ? "Use your own AI model instead" : "Change the AI model"}
+            </button>
+          </div>
+        )}
+        {genErr && <Notice tone="rose" className="mt-3">{genErr}</Notice>}
       </div>
 
-      {/* split view */}
-      <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-        <Panel
-          className="min-h-[380px]"
-          bodyClass="flex flex-col"
-          title={
-            files.length > 1 ? (
-              <div className="flex gap-1 overflow-x-auto">
-                {files.map((f, i) => (
-                  <button key={f.name} onClick={() => setActive(i)} className={cx("rounded-md px-2 py-1 font-mono text-[11px] whitespace-nowrap", i === active ? "bg-ink-700 text-cyan-300" : "text-zinc-500 hover:text-zinc-300")}>
-                    {f.name.replace(/^.*\//, "")}
-                  </button>
-                ))}
+      <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+        {/* the code */}
+        <section aria-label="Code" className="flex min-h-[360px] min-w-0 flex-col border-ink-700 max-lg:border-b lg:min-h-0 lg:border-r">
+          <div className="flex h-11 shrink-0 items-center gap-1 border-b border-ink-700 pr-2 pl-2 md:pl-4">
+            {files.length > 1 ? <Tabs size="sm" label="Files" value={String(active)} onChange={(v) => setActive(Number(v))} items={files.map((f, i) => ({ id: String(i), label: f.name.replace(/^.*\//, "") }))} /> : <span className="truncate px-2 font-mono text-xs text-silk-400">{file?.name ?? "query.sql"}</span>}
+            {files.length > 0 && (
+              <div className="ml-auto flex">
+                <IconButton label="Copy" onClick={() => (navigator.clipboard.writeText(code), toast("Copied"))}>
+                  <Copy className="size-4" />
+                </IconButton>
+                <IconButton label="Download" onClick={() => files.forEach((f) => download(f.name.replace(/^.*\//, ""), f.content))}>
+                  <Download className="size-4" />
+                </IconButton>
+                <IconButton label="Save to this workspace" onClick={save}>
+                  <BookmarkPlus className="size-4" />
+                </IconButton>
               </div>
-            ) : (
-              <span className="font-mono text-xs">{file?.name ?? "Editor"}</span>
-            )
-          }
-          icon={<FileCode2 className="size-4" />}
-          actions={
-            files.length > 0 && (
-              <>
-                <button onClick={() => (navigator.clipboard.writeText(code), setCopied(true), setTimeout(() => setCopied(false), 1200))} className="rounded-md p-1.5 text-zinc-400 hover:bg-ink-800 hover:text-zinc-200" title="Copy">
-                  {copied ? <Check className="size-3.5 text-emerald-400" /> : <Copy className="size-3.5" />}
-                </button>
-                <button onClick={() => files.forEach((f) => download(f.name.replace(/^.*\//, ""), f.content))} className="rounded-md p-1.5 text-zinc-400 hover:bg-ink-800 hover:text-zinc-200" title="Download">
-                  <Download className="size-3.5" />
-                </button>
-                <button onClick={save} className="rounded-md p-1.5 text-zinc-400 hover:bg-ink-800 hover:text-zinc-200" title="Save to workspace snippets">
-                  <BookmarkPlus className="size-3.5" />
-                </button>
-              </>
-            )
-          }
-        >
+            )}
+          </div>
           {files.length ? (
             <>
               <div className="min-h-0 flex-1 overflow-auto">
                 <CodeEditor key={file.name} value={code} language={file.language === "text" ? "sql" : file.language} dialect={dialect} schema={schemaForEditor} onChange={(v) => setFiles((fs) => fs.map((f, i) => (i === active ? { ...f, content: v } : f)))} onRun={() => runnable && runCode()} />
               </div>
-              {notes.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 border-t border-ink-700 px-3 py-2">
-                  {notes.map((n) => (
-                    <Badge key={n} tone="violet" className="max-w-full truncate">
-                      {n}
-                    </Badge>
-                  ))}
-                </div>
-              )}
-              <div className="flex flex-wrap items-center gap-2 border-t border-ink-700 px-3 py-2">
-                <Button variant="emerald" size="sm" onClick={() => runCode()} loading={running} disabled={!runnable || dbStatus !== "ready"} title={runnable ? "Run in the in-browser DuckDB sandbox" : "Only SQL queries run in the sandbox"}>
-                  {!running && <Play className="size-3.5" />} Run in Browser Sandbox
+              {notes.length > 0 && <p className="shrink-0 border-t border-ink-700 px-4 py-2 text-xs leading-relaxed text-silk-500 md:px-6">{notes.join(". ")}.</p>}
+              <div className="flex shrink-0 items-center gap-2 border-t border-ink-700 px-4 py-2 md:px-6">
+                <Button size="sm" variant="accent" onClick={() => runCode()} loading={running} disabled={!runnable || dbStatus !== "ready"}>
+                  {!running && <Play className="size-3.5" />} Run here
                 </Button>
-                <span className="hidden text-[11px] text-zinc-500 sm:inline">
-                  <Kbd>⌘</Kbd> <Kbd>↵</Kbd>
-                </span>
-                <Button size="sm" variant="ghost" onClick={() => setSide("translate")} disabled={!isSql}>
-                  <ArrowRightLeft className="size-3.5" /> Translate
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => setSide("explain")} disabled={!runnable}>
-                  <ListTree className="size-3.5" /> Explain plan
-                </Button>
-                {!runnable && files.length > 0 && <span className="ml-auto text-[11px] text-zinc-500">{file.language === "python" ? "PySpark runs on your cluster" : file.language === "yaml" ? "dbt schema file" : "DDL is for your warehouse"}</span>}
+                <span className="text-xs text-silk-500">{runnable ? <span className="max-sm:hidden">Ctrl or ⌘ and Enter runs it on the rows in your browser</span> : file.language === "python" ? "PySpark runs on your cluster" : file.language === "yaml" ? "A dbt schema file" : "This one is for your warehouse"}</span>
               </div>
             </>
           ) : (
-            <Empty icon={<Sparkles className="size-5" />} title="Describe what you need" body="dataloom reads your workspace schema and the selected dialect, then writes SQL, a dbt model with tests, a PySpark job or warehouse DDL. Demo mode works without any API key." />
+            <Empty title="Ask, or write your own" body="Your tables and the chosen warehouse are taken into account. You get SQL, a dbt model with tests, a PySpark job or warehouse DDL." action={<Button onClick={() => setFiles([{ name: "query.sql", language: "sql", content: tables[0] ? `SELECT *\nFROM ${tables[0].name}\nLIMIT 100\n` : "SELECT 1\n" }])}>Start with an empty query</Button>} />
           )}
-        </Panel>
+        </section>
 
-        <Panel
-          className="min-h-[380px]"
-          bodyClass="flex flex-col"
-          title={
-            <div className="overflow-x-auto">
-              <Tabs size="sm" value={side} onChange={setSide} items={[{ id: "results", label: "Results" }, { id: "explain", label: "Explain" }, { id: "translate", label: "Translate" }, { id: "library", label: `Library` }]} />
-            </div>
-          }
-        >
+        {/* what it does */}
+        <section aria-label="Output" className="flex min-h-[360px] min-w-0 flex-col lg:min-h-0">
+          <div className="flex h-11 shrink-0 items-center border-b border-ink-700 px-2 md:px-4">
+            <Tabs size="sm" label="Output" value={side} onChange={setSide} items={[{ id: "results", label: "Results" }, { id: "explain", label: "How it runs" }, { id: "translate", label: "Translate" }, { id: "library", label: "Saved" }]} />
+          </div>
           {side === "results" && (
             <div className="flex min-h-0 flex-1 flex-col">
-              {running && (
-                <div className="flex items-center gap-2 p-4 text-xs text-zinc-400">
-                  <Loader2 className="size-3.5 animate-spin text-cyan-400" /> Running in DuckDB-Wasm…
-                </div>
-              )}
+              {running && <p className="p-6 text-sm text-silk-500">Running</p>}
               {!running && runErr && (
-                <div className="m-3 rounded-lg border border-rose-500/30 bg-rose-500/10 p-3">
-                  <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-rose-300">
-                    <AlertTriangle className="size-3.5" /> Query failed
-                  </div>
-                  <pre className="font-mono text-[11px] whitespace-pre-wrap text-rose-200/80">{runErr}</pre>
-                </div>
+                <Notice tone="rose" className="m-4 md:mx-6">
+                  The query didn&apos;t run.
+                  <pre className="mt-1.5 font-mono text-xs whitespace-pre-wrap text-silk-400">{runErr}</pre>
+                </Notice>
               )}
               {!running && result && !runErr && (
                 <>
-                  <div className="flex items-center gap-3 border-b border-ink-700 px-3 py-1.5 text-[11px] text-zinc-500">
-                    <span className="flex items-center gap-1 text-emerald-300">
-                      <Zap className="size-3" /> {(result.total ?? result.rows.length).toLocaleString()} rows
+                  <div className="flex shrink-0 items-center gap-3 px-4 py-2 text-xs text-silk-500 md:px-6">
+                    <span>
+                      <span className="text-silk-200">{(result.total ?? result.rows.length).toLocaleString()} rows</span> in {result.ms.toFixed(0)} ms
                     </span>
-                    <span>{result.ms.toFixed(0)} ms</span>
-                    <span className="hidden sm:inline">DuckDB-Wasm sandbox</span>
-                    <span className="ml-auto flex items-center gap-1">
-                      <Tabs size="sm" value={resultView} onChange={setResultView} items={[{ id: "table", label: "Table", icon: <Table2 className="size-3" /> }, { id: "chart", label: "Chart", icon: <BarChart3 className="size-3" /> }]} />
+                    <span className="ml-auto flex items-center gap-2">
+                      <Segmented label="Show as" value={resultView} onChange={setResultView} items={[{ id: "table", label: "Table" }, { id: "chart", label: "Chart" }]} />
                       <CsvButton columns={result.columns} rows={result.rows} />
                     </span>
                   </div>
-                  {resultView === "chart" ? <ResultChart columns={result.columns} rows={result.rows} /> : <ResultTable columns={result.columns} rows={result.rows} className="min-h-0 flex-1" />}
+                  {resultView === "chart" ? <ResultChart columns={result.columns} rows={result.rows} /> : <ResultTable columns={result.columns} rows={result.rows} className="min-h-0 flex-1 border-t border-ink-700" />}
                 </>
               )}
-              {!running && !result && !runErr && <Empty icon={<Play className="size-5" />} title="No results yet" body="Run the query to execute it against your workspace tables in the browser." />}
+              {!running && !result && !runErr && <Empty title="No results yet" body="Run the query to see its rows. It runs on the tables in this workspace, inside your browser." />}
               {result?.translated && (
-                <details className="border-t border-ink-700 px-3 py-2 text-[11px] text-zinc-500">
-                  <summary className="cursor-pointer">SQL sent to DuckDB (translated from {DIALECTS.find((d) => d.id === dialect)!.label})</summary>
-                  <pre className="mt-2 max-h-40 overflow-auto font-mono text-[10.5px] text-zinc-400">{result.translated}</pre>
+                <details className="shrink-0 border-t border-ink-700 px-4 py-2 text-xs text-silk-500 md:px-6">
+                  <summary>The SQL that ran here, translated from {name}</summary>
+                  <pre className="mt-2 max-h-40 overflow-auto font-mono text-xs text-silk-400">{result.translated}</pre>
                 </details>
               )}
             </div>
           )}
 
           {side === "explain" && (
-            <div className="min-h-0 flex-1 space-y-3 overflow-auto p-3">
+            <div className="min-h-0 flex-1 overflow-auto px-4 py-5 md:px-6">
               {!explanation ? (
-                <Empty icon={<ListTree className="size-5" />} title="Nothing to explain yet" body="Generate or paste a SQL query to see how it runs, step by step." />
+                <Empty title="Nothing to explain yet" body="Write or paste a query to see how it runs, step by step." />
               ) : (
                 <>
-                  <ol className="relative space-y-2 border-l border-ink-600 pl-4">
-                    {explanation.steps.map((s, i) => (
-                      <li key={i} className="relative">
-                        <span className={cx("absolute top-1 -left-[21.5px] grid size-[11px] place-items-center rounded-full ring-2 ring-ink-900", { cte: "bg-violet-400", scan: "bg-zinc-400", join: "bg-cyan-400", filter: "bg-amber-400", aggregate: "bg-emerald-400", window: "bg-pink-400", having: "bg-amber-400", sort: "bg-sky-400", limit: "bg-sky-400", project: "bg-zinc-500" }[s.kind])} />
-                        <div className="text-[12.5px] font-semibold text-zinc-100">
-                          {i + 1}. {s.title}
-                        </div>
-                        <div className="text-[11.5px] leading-relaxed text-zinc-400">{s.detail}</div>
+                  <ol className="relative space-y-3.5 before:absolute before:top-2 before:bottom-2 before:left-[3px] before:w-px before:bg-ink-600">
+                    {explanation.steps.map((x, i) => (
+                      <li key={i} className="relative pl-6">
+                        <span aria-hidden className={cx("absolute top-[7px] left-0 size-[7px] rounded-full ring-4 ring-ink-950", dot[x.kind])} />
+                        <div className="text-sm font-medium text-silk-100">{x.title}</div>
+                        <div className="text-sm text-silk-400">{x.detail}</div>
                       </li>
                     ))}
                   </ol>
-                  {explanation.warnings.map((w) => (
-                    <div key={w} className="flex gap-2 rounded-lg border border-amber-500/25 bg-amber-500/5 p-2.5 text-[11.5px] text-amber-200/90">
-                      <AlertTriangle className="mt-0.5 size-3.5 shrink-0" /> {w}
+                  {(explanation.warnings.length > 0 || explanation.tips.length > 0) && (
+                    <div className="mt-6 space-y-2">
+                      {explanation.warnings.map((w) => (
+                        <Notice key={w} tone="amber">
+                          {w}
+                        </Notice>
+                      ))}
+                      {explanation.tips.map((w) => (
+                        <Notice key={w}>{w}</Notice>
+                      ))}
                     </div>
-                  ))}
-                  {explanation.tips.map((w) => (
-                    <div key={w} className="flex gap-2 rounded-lg border border-ink-700 bg-ink-850 p-2.5 text-[11.5px] text-zinc-300">
-                      <Lightbulb className="mt-0.5 size-3.5 shrink-0 text-cyan-400" /> {w}
-                    </div>
-                  ))}
+                  )}
                   {plan && (
-                    <details open className="rounded-lg border border-ink-700 bg-ink-950">
-                      <summary className="cursor-pointer px-3 py-2 text-[11px] font-medium text-zinc-400">Physical plan from the DuckDB sandbox</summary>
-                      <pre className="max-h-72 overflow-auto px-3 pb-3 font-mono text-[10px] leading-tight text-emerald-200/80">{plan}</pre>
+                    <details className="mt-6 text-sm text-silk-400">
+                      <summary>The engine&apos;s own plan</summary>
+                      <pre className="mt-2 max-h-80 overflow-auto rounded-md border border-ink-700 bg-ink-900 p-3 font-mono text-[10px] leading-tight text-silk-400">{plan}</pre>
                     </details>
                   )}
                   {aiMode === "live" && (
-                    <div>
+                    <div className="mt-6">
                       <Button size="sm" onClick={askAi} loading={aiExplainBusy}>
-                        <Bot className="size-3.5" /> Ask AI to explain
+                        Ask AI to explain it
                       </Button>
-                      {aiExplain && <div className="mt-2 rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-3 text-xs leading-relaxed whitespace-pre-wrap text-zinc-300">{aiExplain}</div>}
+                      {aiExplain && <p className="mt-3 text-sm leading-relaxed whitespace-pre-wrap text-silk-300">{aiExplain}</p>}
                     </div>
                   )}
                 </>
@@ -423,10 +394,9 @@ export default function SqlLabModule() {
 
           {side === "translate" && (
             <div className="flex min-h-0 flex-1 flex-col">
-              <div className="flex flex-wrap items-center gap-2 border-b border-ink-700 px-3 py-2 text-xs">
-                <Badge tone="cyan">{DIALECTS.find((d) => d.id === dialect)!.label}</Badge>
-                <ArrowRightLeft className="size-3.5 text-zinc-500" />
-                <Select value={toDialect} onChange={setToDialect} options={DIALECTS.filter((d) => d.id !== dialect).map((d) => ({ id: d.id, label: d.label }))} className="w-44" />
+              <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-ink-700 px-4 py-2.5 text-sm text-silk-400 md:px-6">
+                From {name} to
+                <Select label="Translate to" value={toDialect} onChange={setToDialect} options={DIALECTS.filter((d) => d.id !== dialect).map((d) => ({ id: d.id, label: d.label }))} className="w-44" />
                 <Button
                   size="sm"
                   className="ml-auto"
@@ -436,7 +406,7 @@ export default function SqlLabModule() {
                     useWorkspace.getState().setDialect(toDialect);
                     setFiles((fs) => fs.map((f, i) => (i === active ? { ...f, content: translated.sql } : f)));
                     setToDialect(dialect);
-                    toast(`Switched the workspace to ${DIALECTS.find((d) => d.id === toDialect)!.label}`, "info");
+                    toast(`The workspace now writes ${DIALECTS.find((d) => d.id === toDialect)!.label}`, "info");
                   }}
                 >
                   Use this version
@@ -447,57 +417,61 @@ export default function SqlLabModule() {
                   <div className="min-h-0 flex-1 overflow-auto">
                     <CodeEditor value={translated.sql} readOnly dialect={toDialect} />
                   </div>
-                  <div className="flex flex-wrap gap-1.5 border-t border-ink-700 px-3 py-2">
-                    {translated.notes.length ? translated.notes.map((n) => <Badge key={n} tone={/not supported|no TRY_CAST/.test(n) ? "amber" : "zinc"}>{n}</Badge>) : <span className="text-[11px] text-zinc-500">No dialect-specific changes were needed.</span>}
+                  <div className="max-h-40 shrink-0 overflow-auto border-t border-ink-700 px-4 py-2.5 text-xs text-silk-500 md:px-6">
+                    {translated.notes.length ? (
+                      <ul className="space-y-1">
+                        {translated.notes.map((n) => (
+                          <li key={n} className={/not supported|no TRY_CAST/.test(n) ? "text-warn-300" : ""}>
+                            {n}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      "Nothing had to change."
+                    )}
                   </div>
                 </>
               ) : (
-                <Empty icon={<ArrowRightLeft className="size-5" />} title="Nothing to translate" body="Translation works on SQL files." />
+                <Empty title="Nothing to translate" body="Write or open a SQL query first." />
               )}
             </div>
           )}
 
           {side === "library" && (
-            <div className="min-h-0 flex-1 overflow-auto p-2">
-              <div className="px-1 pb-1 text-[10.5px] font-semibold tracking-wider text-zinc-500 uppercase">Saved snippets</div>
-              {snippets.length === 0 && <p className="px-1 pb-3 text-xs text-zinc-500">Save generated code with the bookmark button. Saved snippets also appear in the lineage view.</p>}
-              {snippets.map((s) => (
-                <div key={s.id} className="group flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-ink-800">
-                  <button
-                    className="flex min-w-0 flex-1 items-center gap-2 text-left"
-                    onClick={() => {
-                      setFiles(s.files);
-                      setActive(0);
-                      setPrompt(s.prompt ?? "");
-                      setTarget(s.kind === "dbt" ? "dbt" : s.kind === "pyspark" || s.kind === "python" ? "pyspark" : s.kind === "ddl" ? "ddl" : "sql");
-                      if (s.dialect !== dialect) useWorkspace.getState().setDialect(s.dialect);
-                      setSide("explain");
-                    }}
-                  >
-                    <Badge tone={s.kind === "dbt" ? "amber" : s.kind === "pyspark" ? "emerald" : "cyan"}>{s.kind}</Badge>
-                    <span className="truncate font-mono text-xs text-zinc-200">{s.title}</span>
-                    <span className="ml-auto shrink-0 text-[10px] text-zinc-600">{DIALECTS.find((d) => d.id === s.dialect)?.short}</span>
-                  </button>
-                  <button onClick={() => useWorkspace.getState().deleteSnippet(s.id)} className="rounded p-1 text-zinc-600 opacity-0 group-hover:opacity-100 hover:text-rose-300" aria-label="Delete snippet">
-                    <Trash2 className="size-3.5" />
-                  </button>
-                </div>
-              ))}
-              <div className="mt-3 px-1 pb-1 text-[10.5px] font-semibold tracking-wider text-zinc-500 uppercase">Query history</div>
-              {history.length === 0 && <p className="px-1 text-xs text-zinc-500">Queries you run appear here.</p>}
-              {history.slice(0, 25).map((h) => (
-                <button key={h.id} onClick={() => (setFiles([{ name: "query.sql", language: "sql", content: h.sql }]), setActive(0), setTarget("sql"))} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-ink-800">
-                  <span className={cx("size-1.5 shrink-0 rounded-full", h.ok ? "bg-emerald-400" : "bg-rose-400")} />
-                  <span className="truncate font-mono text-[11px] text-zinc-300">{h.sql.replace(/--.*$/gm, "").replace(/\s+/g, " ").trim().slice(0, 90)}</span>
-                  <span className="ml-auto flex shrink-0 items-center gap-1 text-[10px] text-zinc-600">
-                    <Clock className="size-3" />
-                    {new Date(h.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                  </span>
-                </button>
-              ))}
+            <div className="min-h-0 flex-1 overflow-auto px-4 py-5 md:px-6">
+              <h2 className="text-sm font-semibold text-silk-100">Saved code</h2>
+              {snippets.length === 0 && <p className="mt-1.5 text-sm text-silk-500">Keep a query with the bookmark above the editor. Lineage then shows which columns it reads.</p>}
+              <ul className={cx("mt-2", snippets.length > 0 && "border-t border-ink-700")}>
+                {snippets.map((x) => (
+                  <li key={x.id} className="flex items-center gap-2 border-b border-ink-700">
+                    <button type="button" className="flex min-w-0 flex-1 items-baseline gap-3 py-2.5 text-left" onClick={() => openSnippet(x)}>
+                      <span className="truncate font-mono text-xs text-silk-100">{x.title}</span>
+                      <span className="ml-auto shrink-0 text-xs text-silk-500">
+                        {x.kind === "sql" ? "SQL" : x.kind === "pyspark" ? "PySpark" : x.kind === "ddl" ? "DDL" : x.kind}, {DIALECTS.find((d) => d.id === x.dialect)?.label}
+                      </span>
+                    </button>
+                    <IconButton label={`Delete ${x.title}`} onClick={() => (useWorkspace.getState().deleteSnippet(x.id), toast(`Deleted ${x.title}`, "info", { label: "Undo", run: () => useWorkspace.getState().saveSnippet(x) }))}>
+                      <Trash2 className="size-4" />
+                    </IconButton>
+                  </li>
+                ))}
+              </ul>
+              <h2 className="mt-7 text-sm font-semibold text-silk-100">Recent queries</h2>
+              {history.length === 0 && <p className="mt-1.5 text-sm text-silk-500">Queries you run appear here.</p>}
+              <ul className={cx("mt-2", history.length > 0 && "border-t border-ink-700")}>
+                {history.slice(0, 25).map((h) => (
+                  <li key={h.id} className="border-b border-ink-700">
+                    <button type="button" onClick={() => (setFiles([{ name: "query.sql", language: "sql", content: h.sql }]), setActive(0), setTarget("sql"))} className="flex w-full items-baseline gap-3 py-2.5 text-left">
+                      <span aria-hidden className={cx("size-1.5 shrink-0 -translate-y-px rounded-full", h.ok ? "bg-good-400" : "bg-bad-400")} />
+                      <span className="truncate font-mono text-xs text-silk-300">{h.sql.replace(/--.*$/gm, "").replace(/\s+/g, " ").trim().slice(0, 90)}</span>
+                      <span className="ml-auto shrink-0 text-xs text-silk-500">{new Date(h.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
-        </Panel>
+        </section>
       </div>
     </div>
   );

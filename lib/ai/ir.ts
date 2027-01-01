@@ -255,7 +255,7 @@ export function buildIR(prompt: string, tables: Table[]): QueryIR {
   const metrics: Metric[] = [];
   const mcol = (words: string) => findCol(words, (c) => c.category === "number" && !c.pk && !c.fk);
   const addMetric = (fn: AggFn, r?: ColRef | null, as?: string) => {
-    const nm = as ?? (fn === "count" ? `${singular(tableStem(base))}_count` : fn === "count_distinct" ? `unique_${r!.col.name.replace(/_id$/, "")}s` : `${fn === "sum" ? "total" : fn}_${r!.col.name}`);
+    const nm = as ?? (fn === "count" ? `${singular(tableStem(base))}_count` : fn === "count_distinct" ? `unique_${r!.col.name.replace(/_id$/, "")}s` : `${fn === "sum" ? "total" : fn}_${fn === "sum" ? r!.col.name.replace(/^total_/i, "") : r!.col.name}`);
     if (!metrics.some((m) => m.as === nm)) metrics.push({ fn, ref: r ?? undefined, as: nm });
   };
   const after = (re: RegExp) => p.match(re)?.[1] ?? "";
@@ -265,7 +265,8 @@ export function buildIR(prompt: string, tables: Table[]): QueryIR {
   }
   if (/(total|sum|revenue|sales|spend|gmv|mrr|volume)/.test(p) && !metrics.length) {
     const phrase = after(/(?:total|sum of|sum)\s+([\w ]+?)(?:\s+(?:by|per|for|in|over|across)\b|$)/) || (p.match(/revenue|sales|spend|gmv|mrr|volume|balance/)?.[0] ?? "");
-    const r = mcol(phrase) ?? (moneyCol(base) ? ref(base, moneyCol(base)!) : null);
+    // "total amount" should find total_amount before any other amount
+    const r = (/\btotal\b/.test(p) && phrase ? mcol(`total ${phrase}`) : null) ?? mcol(phrase) ?? (moneyCol(base) ? ref(base, moneyCol(base)!) : null);
     if (r) addMetric("sum", r, /revenue/.test(p) ? "total_revenue" : undefined);
   }
   if (/\b(max|maximum|largest|biggest)\b/.test(p)) {

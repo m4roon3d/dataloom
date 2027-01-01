@@ -188,21 +188,20 @@ export async function reconcile(src: Table, tgt: Table, keys: Pair[], cols: Pair
 }
 
 /** A standalone reconciliation query to run in the warehouse, in the chosen dialect. */
-export function warehouseSQL(src: Table, tgt: Table, keys: Pair[], cols: Pair[], o: ReconOptions, d: Dialect): string {
+export function warehouseSQL(src: Table, tgt: Table, keys: Pair[], cols: Pair[], o: ReconOptions, d: Dialect, asCheck = false): string {
   const anyDiff = cols.length ? cols.map((_c, i) => `d${i} = 1`).join(" OR ") : "1 = 0";
   const parts = reconParts(src, tgt, keys, cols, o);
   const duck = `-- Reconcile ${src.name} (source) against ${tgt.name} (target) on ${keys.map((k) => k.s).join(", ")}
--- Returns one row per key that is missing on a side or has a changed value.
+${asCheck ? "-- Returns 1 when every key matches, else 0." : "-- Returns one row per key that is missing on a side or has a changed value."}
 WITH ${parts.ctes}, recon AS (
 ${parts.select
   .split("\n")
   .map((l) => "  " + l)
   .join("\n")}
 )
-SELECT *
+${asCheck ? "SELECT CASE WHEN COUNT(*) = 0 THEN 1 ELSE 0 END AS passed" : "SELECT *"}
 FROM recon
-WHERE side <> 'both' OR ${anyDiff}
-ORDER BY side, ${keys.map((_k, i) => `k${i}`).join(", ")}`;
+WHERE side <> 'both' OR ${anyDiff}${asCheck ? "" : `\nORDER BY side, ${keys.map((_k, i) => `k${i}`).join(", ")}`}`;
   let out = fromDuck(duck, d).sql;
   if (d === "tsql") out = out.replace(/\bAS VARCHAR\)/g, "AS NVARCHAR(4000))").replace(/\bAS DOUBLE\)/g, "AS FLOAT)");
   if (d === "bigquery") out = out.replace(/\bAS VARCHAR\)/g, "AS STRING)").replace(/\bAS DOUBLE\)/g, "AS FLOAT64)").replace(/\bTRY_CAST\(/g, "SAFE_CAST(");

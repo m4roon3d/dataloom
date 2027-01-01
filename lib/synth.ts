@@ -38,6 +38,14 @@ export function enumFromComment(comment?: string): string[] | null {
 }
 
 const fmtDate = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+/** The strftime parts that mapping rules use. */
+const fmtAs = (ms: number, f: string) => {
+  const d = new Date(ms);
+  const p = (n: number) => String(n).padStart(2, "0");
+  const mon = d.toLocaleString("en-US", { month: "long", timeZone: "UTC" });
+  const part: Record<string, string> = { Y: String(d.getUTCFullYear()), y: p(d.getUTCFullYear() % 100), m: p(d.getUTCMonth() + 1), d: p(d.getUTCDate()), H: p(d.getUTCHours()), I: p(d.getUTCHours() % 12 || 12), M: p(d.getUTCMinutes()), S: p(d.getUTCSeconds()), p: d.getUTCHours() < 12 ? "AM" : "PM", b: mon.slice(0, 3), B: mon };
+  return f.replace(/%([A-Za-z])/g, (all, c) => part[c] ?? all);
+};
 const fmtTs = (ms: number) => new Date(ms).toISOString().slice(0, 19).replace("T", " ");
 
 function levelOf(t: Table, byName: Map<string, Table>, seen = new Set<string>()): number {
@@ -76,6 +84,10 @@ export function synthesize(tables: Table[], opts: SynthOptions = {}): Record<str
     const datePk = t.columns.find((c) => c.pk && (c.category === "date"));
     let n = Math.round(Math.min(2500, 80 * Math.pow(4, lvl) * (isFact ? 3 : 1)) * scale);
     if (datePk) n = Math.round((END - START) / DAY) + 3;
+    // a key that is also a foreign key means at most one row per parent
+    const oneToOne = t.columns.filter((c) => c.pk).length === 1 ? t.columns.find((c) => c.pk && c.fk && pkValues[c.fk.table]?.get(c.fk.column)?.length) : undefined;
+    const parents = oneToOne ? pkValues[oneToOne.fk!.table].get(oneToOne.fk!.column)! : [];
+    if (oneToOne) n = Math.round(parents.length * 0.7);
     n = Math.max(5, n);
     const rows: Record<string, unknown>[] = [];
     for (let i = 0; i < n; i++) {
@@ -86,6 +98,7 @@ export function synthesize(tables: Table[], opts: SynthOptions = {}): Record<str
 
       function gen(c: Column, i: number): unknown {
         const ln = c.name.toLowerCase();
+        if (c === oneToOne && i < parents.length) return parents[i];
         if (c.pk && c.category === "date") {
           const ms = START + i * DAY;
           anchor = ms;
@@ -95,7 +108,8 @@ export function synthesize(tables: Table[], opts: SynthOptions = {}): Record<str
         if (c.pk) return `${t.name.slice(0, 3)}_${String(i + 1).padStart(5, "0")}`;
         if (c.fk && byName.has(c.fk.table)) {
           const vals = pkValues[c.fk.table]?.get(c.fk.column);
-          if (vals?.length) {
+          // a declared key can still point at a column of another type; those values would not load
+          if (vals?.length && !(c.category === "number" && typeof vals[0] === "string" && isNaN(Number(vals[0])))) {
             if (c.category === "date" || c.category === "timestamp") {
               // trend: later dates are more frequent
               const v = vals[Math.min(vals.length - 1, Math.floor(vals.length * Math.pow(rnd(), 0.75)))];
@@ -116,6 +130,7 @@ export function synthesize(tables: Table[], opts: SynthOptions = {}): Record<str
           if (ln === "day" || ln === "day_of_month") return d.getUTCDate();
         }
         if (c.nullable && !c.fk && c.category === "string" && rnd() < 0.03) return null;
+        if (c.dateText) return fmtAs(START + Math.floor(rnd() * ((END - START) / 60000)) * 60000, c.dateText);
         const en = enumFromComment(c.comment);
         if (en) return en[Math.min(en.length - 1, Math.floor(en.length * Math.pow(rnd(), 1.4)))];
         switch (c.category) {
