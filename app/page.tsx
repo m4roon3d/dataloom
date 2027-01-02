@@ -1,4 +1,4 @@
-import StudioModule from "@/modules/studio/StudioModule";
+import HomeModule from "@/modules/home/HomeModule";
 export default function Page() {
-  return <StudioModule />;
+  return <HomeModule />;
 }

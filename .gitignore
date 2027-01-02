@@ -5,3 +5,4 @@ public/duckdb
 *.tsbuildinfo
 next-env.d.ts
 .devtools
+public/sw.js

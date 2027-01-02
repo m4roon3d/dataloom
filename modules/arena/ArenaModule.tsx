@@ -1,9 +1,9 @@
 "use client";
-import { Brain, CheckCircle2, ChevronRight, Eye, Flame, Lightbulb, Loader2, Play, RotateCcw, Send, Swords, Target, Trophy, XCircle } from "lucide-react";
+import { Check, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import CodeEditor from "@/components/CodeEditor";
 import ResultTable from "@/components/ResultTable";
-import { Badge, Button, cx, Empty, Panel, Stat, Tabs } from "@/components/ui";
+import { Button, cx, Empty, Notice, Page, Stat, Stats, Tabs } from "@/components/ui";
 import { buildChallenges, FLASH, grade, type Challenge, type Flash, type GradeResult } from "@/lib/arena";
 import { fromDuck, toDuck } from "@/lib/dialect";
 import { runQuery } from "@/lib/duckdb";
@@ -11,10 +11,10 @@ import { useRuntime, useWorkspace } from "@/lib/store";
 import type { QueryResult } from "@/lib/types";
 
 function md(s: string) {
-  return s.split(/(\*\*[^*]+\*\*)/g).map((p, i) => (p.startsWith("**") ? <strong key={i} className="font-semibold text-cyan-200">{p.slice(2, -2)}</strong> : <span key={i}>{p}</span>));
+  return s.split(/(\*\*[^*]+\*\*)/g).map((p, i) => (p.startsWith("**") ? <strong key={i} className="font-semibold text-silk-100">{p.slice(2, -2)}</strong> : <span key={i}>{p}</span>));
 }
 
-const diffTone = { easy: "emerald", medium: "amber", hard: "rose" } as const;
+const LEVEL = { easy: "text-good-300", medium: "text-warn-300", hard: "text-bad-300" } as const;
 
 function SqlChallenge() {
   const tables = useWorkspace((s) => s.activeTables);
@@ -79,92 +79,118 @@ function SqlChallenge() {
     }
   };
 
-  if (!tables.length) return <Empty icon={<Swords className="size-5" />} title="Load a schema first" body="Challenges are built from your workspace tables." />;
+  if (!tables.length) return <Empty title="Load a schema first" body="The challenges are built from the tables in this workspace." />;
   const solution = cur ? fromDuck(cur.expected.replace(/\s+(FROM|JOIN|WHERE|GROUP BY|ORDER BY|QUALIFY|LIMIT|SELECT|WITH)\s/g, "\n$1 "), dialect).sql : "";
+  const next = () => {
+    const i = challenges.findIndex((c) => c.id === cur?.id);
+    const n = challenges.slice(i + 1).find((c) => !solved.includes(c.id)) ?? challenges.find((c) => !solved.includes(c.id) && c.id !== cur?.id);
+    if (n) pick(n);
+  };
+  const done = challenges.filter((c) => solved.includes(c.id)).length;
 
   return (
-    <div className="grid min-h-0 gap-3 lg:grid-cols-[300px_minmax(0,1fr)]">
-      <Panel title={`Challenges · ${challenges.filter((c) => solved.includes(c.id)).length}/${challenges.length}`} icon={<Target className="size-4" />} actions={<button className="text-[11px] text-zinc-500 lg:hidden" onClick={() => setListOpen((v) => !v)}>{listOpen ? "Hide" : "Show"}</button>} bodyClass={cx("overflow-auto p-2 lg:block", listOpen ? "block" : "hidden")}>
-        <p className="px-1 pb-2 text-[11px] text-zinc-500">Built from your {tables.length} workspace tables{dbStatus === "ready" && loadedVersion >= 0 ? "" : " (loading data…)"}.</p>
-        <div className="space-y-1">
-          {challenges.map((c) => (
-            <button key={c.id} onClick={() => pick(c)} className={cx("flex w-full items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors", cur?.id === c.id ? "border-cyan-400/40 bg-cyan-400/5" : "border-transparent hover:bg-ink-800")}>
-              {solved.includes(c.id) ? <CheckCircle2 className="size-4 shrink-0 text-emerald-400" /> : <span className="size-4 shrink-0 rounded-full border border-ink-600" />}
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-xs text-zinc-200">{c.title}</span>
-                <span className="text-[10px] text-zinc-500">+{c.xp} XP</span>
-              </span>
-              <Badge tone={diffTone[c.difficulty]}>{c.difficulty}</Badge>
-            </button>
-          ))}
+    <div className="grid gap-x-10 gap-y-6 lg:grid-cols-[280px_minmax(0,1fr)]">
+      <section>
+        <div className="flex items-baseline justify-between">
+          <h2 className="text-sm font-semibold text-silk-100">
+            {done} of {challenges.length} solved
+          </h2>
+          <button type="button" className="rounded-sm text-sm text-thread-300 lg:hidden" onClick={() => setListOpen((v) => !v)}>
+            {listOpen ? "Hide the list" : "All challenges"}
+          </button>
         </div>
-      </Panel>
+        <ul className={cx("mt-3 border-t border-ink-700 lg:block", listOpen ? "block" : "hidden")}>
+          {challenges.map((c) => (
+            <li key={c.id} className="border-b border-ink-700">
+              <button type="button" aria-pressed={cur?.id === c.id} onClick={() => pick(c)} className={cx("flex w-full items-baseline gap-3 py-2.5 text-left text-sm transition-colors", cur?.id === c.id ? "text-thread-200" : "text-silk-300 hover:text-silk-100")}>
+                <span className="min-w-0 flex-1">{c.title}</span>
+                {solved.includes(c.id) ? <Check aria-label="Solved" className="size-4 shrink-0 translate-y-0.5 text-good-400" /> : <span className={cx("shrink-0 text-xs", LEVEL[c.difficulty])}>{c.difficulty}</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
       {cur && (
-        <div className="flex min-w-0 flex-col gap-3">
-          <Panel title={cur.title} icon={<Swords className="size-4" />} actions={<Badge tone={diffTone[cur.difficulty]}>{cur.difficulty} · {cur.xp} XP</Badge>} bodyClass="p-3 space-y-2">
-            <p className="text-[13px] leading-relaxed text-zinc-300">{md(cur.prompt)}</p>
-            <div className="flex flex-wrap gap-1.5">
+        <div className="min-w-0 space-y-5">
+          <div>
+            <h2 className="display text-lg text-silk-100">{cur.title}</h2>
+            <p className="mt-2 max-w-[70ch] text-base leading-relaxed text-silk-300">{md(cur.prompt)}</p>
+            <div className="mt-4 space-y-1.5">
               {cur.tables.map((tn) => {
                 const t = tables.find((x) => x.name === tn);
                 return t ? (
-                  <details key={tn} className="rounded-lg border border-ink-700 bg-ink-850 px-2 py-1 text-[11px]">
-                    <summary className="cursor-pointer font-mono text-cyan-300">{tn}</summary>
-                    <div className="mt-1 font-mono text-[10.5px] leading-relaxed text-zinc-400">{t.columns.map((c) => `${c.name}${c.pk ? " (PK)" : c.fk ? ` → ${c.fk.table}` : ""}`).join(", ")}</div>
-                  </details>
+                  <p key={tn} className="text-xs leading-relaxed text-silk-500">
+                    <span className="font-mono text-silk-200">{tn}</span> <span className="font-mono">{t.columns.map((c) => c.name).join(", ")}</span>
+                  </p>
                 ) : null;
               })}
             </div>
-            {hint && <div className="flex gap-2 rounded-lg border border-cyan-400/20 bg-cyan-400/5 p-2 text-xs text-cyan-100/90"><Lightbulb className="mt-0.5 size-3.5 shrink-0 text-cyan-400" />{cur.hint}</div>}
-          </Panel>
-          <Panel className="min-h-[260px]" bodyClass="flex flex-col" title={<span className="text-xs">Your query</span>} actions={<span className="text-[11px] text-zinc-500">{dialect}</span>}>
-            <div className="min-h-[180px] flex-1 overflow-auto">
+            {hint && <Notice tone="cyan" className="mt-4">{cur.hint}</Notice>}
+          </div>
+          <div className="overflow-hidden rounded-lg border border-ink-700 bg-ink-900">
+            <div className="h-52 overflow-auto">
               <CodeEditor value={sql} onChange={setSql} dialect={dialect} onRun={() => exec(true)} schema={Object.fromEntries(tables.map((t) => [t.name, t.columns.map((c) => c.name)]))} />
             </div>
             <div className="flex flex-wrap items-center gap-2 border-t border-ink-700 px-3 py-2">
-              <Button size="sm" variant="primary" onClick={() => exec(true)} loading={busy} disabled={dbStatus !== "ready"}>
-                {!busy && <Send className="size-3.5" />} Submit
+              <Button size="sm" variant="primary" onClick={() => exec(true)} loading={busy} disabled={dbStatus !== "ready" || loadedVersion < 0}>
+                Check my answer
               </Button>
               <Button size="sm" onClick={() => exec(false)} disabled={busy || dbStatus !== "ready"}>
-                <Play className="size-3.5" /> Run only
+                Just run it
               </Button>
-              <Button size="sm" variant="ghost" onClick={() => setHint(true)}>
-                <Lightbulb className="size-3.5" /> Hint
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => setReveal((v) => !v)}>
-                <Eye className="size-3.5" /> {reveal ? "Hide" : "Reveal"} solution
-              </Button>
+              <span className="ml-auto flex gap-1">
+                <Button size="sm" variant="ghost" onClick={() => setHint(true)}>
+                  Hint
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setReveal((v) => !v)}>
+                  {reveal ? "Hide the solution" : "Solution"}
+                </Button>
+              </span>
             </div>
-          </Panel>
+          </div>
           {verdict && (
-            <div className={cx("animate-rise flex items-start gap-3 rounded-xl border p-3", verdict.pass ? "border-emerald-400/40 bg-emerald-400/10" : "border-rose-400/40 bg-rose-400/10")}>
-              {verdict.pass ? <Trophy className="size-5 shrink-0 text-emerald-300" /> : <XCircle className="size-5 shrink-0 text-rose-300" />}
-              <div className="min-w-0 flex-1 text-xs">
-                <div className={cx("text-sm font-semibold", verdict.pass ? "text-emerald-200" : "text-rose-200")}>{verdict.pass ? `Solved! +${cur.xp} XP` : "Not quite"}</div>
-                <div className="text-zinc-300">{verdict.message}</div>
-                {verdict.diffRow && (
-                  <div className="mt-1.5 grid gap-1 font-mono text-[10.5px]">
-                    <div className="truncate text-rose-200/80">yours:    {verdict.diffRow.yours.join(" | ")}</div>
-                    <div className="truncate text-emerald-200/80">expected: {verdict.diffRow.expected.join(" | ")}</div>
-                  </div>
+            <Notice tone={verdict.pass ? "emerald" : "rose"}>
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="min-w-0 flex-1 basis-60">
+                  <p className={cx("font-semibold", verdict.pass ? "text-good-300" : "text-bad-300")}>{verdict.pass ? `Solved, ${cur.xp} points` : "Not quite"}</p>
+                  <p className="text-silk-300">{verdict.message}</p>
+                </div>
+                {verdict.pass && (
+                  <Button size="sm" onClick={next}>
+                    Next <ChevronRight className="size-3.5" />
+                  </Button>
                 )}
               </div>
-              {verdict.pass && (
-                <Button size="sm" variant="emerald" onClick={() => { const i = challenges.findIndex((c) => c.id === cur.id); const next = challenges.slice(i + 1).find((c) => !solved.includes(c.id)) ?? challenges.find((c) => !solved.includes(c.id) && c.id !== cur.id); if (next) pick(next); }}>
-                  Next <ChevronRight className="size-3.5" />
-                </Button>
+              {verdict.diffRow && (
+                <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-xs">
+                  <dt className="text-silk-500">Yours</dt>
+                  <dd className="truncate font-mono text-silk-300">{verdict.diffRow.yours.join(", ")}</dd>
+                  <dt className="text-silk-500">Expected</dt>
+                  <dd className="truncate font-mono text-silk-300">{verdict.diffRow.expected.join(", ")}</dd>
+                </dl>
               )}
+            </Notice>
+          )}
+          {err && (
+            <Notice tone="rose">
+              <pre className="font-mono text-xs whitespace-pre-wrap">{err}</pre>
+            </Notice>
+          )}
+          {reveal && (
+            <div>
+              <h3 className="mb-2 text-sm font-semibold text-silk-100">One way to do it</h3>
+              <div className="overflow-hidden rounded-lg border border-ink-700 bg-ink-900">
+                <CodeEditor value={solution} readOnly dialect={dialect} />
+              </div>
             </div>
           )}
-          {err && <pre className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 font-mono text-[11px] whitespace-pre-wrap text-rose-200">{err}</pre>}
-          {reveal && (
-            <Panel title={<span className="text-xs">Reference solution ({dialect})</span>} bodyClass="max-h-64 overflow-auto">
-              <CodeEditor value={solution} readOnly dialect={dialect} />
-            </Panel>
-          )}
           {mine && !err && (
-            <Panel title={<span className="text-xs">Your result · {mine.rows.length} rows</span>} bodyClass="overflow-hidden">
-              <ResultTable columns={mine.columns} rows={mine.rows} className="max-h-72" dense />
-            </Panel>
+            <div>
+              <h3 className="mb-2 text-sm font-semibold text-silk-100">
+                Your result <span className="font-normal text-silk-500">{mine.rows.length} rows</span>
+              </h3>
+              <ResultTable columns={mine.columns} rows={mine.rows} className="max-h-80 rounded-lg border border-ink-700" dense />
+            </div>
           )}
         </div>
       )}
@@ -182,7 +208,6 @@ function shuffle<T>(a: T[]) {
 }
 
 function DesignFlash() {
-  const arena = useWorkspace((s) => s.arena);
   const topics = useMemo(() => ["All", ...new Set(FLASH.map((f) => f.topic))], []);
   const [topic, setTopic] = useState("All");
   const deck = useMemo(() => shuffle(FLASH.filter((f) => topic === "All" || f.topic === topic)), [topic]);
@@ -204,51 +229,41 @@ function DesignFlash() {
     });
   };
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-3">
-      <div className="flex gap-1.5 overflow-x-auto pb-1">
+    <div className="grid gap-x-10 gap-y-6 lg:grid-cols-[200px_minmax(0,1fr)]">
+      <div className="flex gap-x-5 gap-y-1 overflow-x-auto lg:flex-col lg:items-start">
         {topics.map((t) => (
-          <button key={t} onClick={() => setTopic(t)} className={cx("shrink-0 rounded-full border px-2.5 py-1 text-[11px]", topic === t ? "border-cyan-400/50 bg-cyan-400/10 text-cyan-200" : "border-ink-600 text-zinc-400 hover:text-zinc-200")}>
+          <button key={t} type="button" aria-pressed={topic === t} onClick={() => setTopic(t)} className={cx("shrink-0 rounded-sm py-1 text-sm transition-colors", topic === t ? "text-thread-200" : "text-silk-400 hover:text-silk-100")}>
             {t}
           </button>
         ))}
       </div>
-      <div key={card.id + i} className="animate-rise rounded-2xl border border-ink-600 bg-ink-900/90 p-4 md:p-5">
-        <div className="mb-3 flex items-center gap-2">
-          <Badge tone="violet">{card.topic}</Badge>
-          <Badge tone={card.level === "senior" ? "rose" : "zinc"}>{card.level}</Badge>
-          <span className="ml-auto flex items-center gap-1 text-xs text-amber-300">
-            <Flame className="size-3.5" /> streak {arena.streak}
-          </span>
-        </div>
-        <p className="text-[15px] leading-relaxed font-medium text-zinc-100">{card.q}</p>
-        <div className="mt-4 grid gap-2">
+      <div key={card.id + i} className="max-w-3xl">
+        <p className="text-xs text-silk-500">
+          {card.topic}, {card.level} level, {(i % deck.length) + 1} of {deck.length}
+        </p>
+        <p className="mt-2 text-lg leading-snug font-medium text-silk-100">{card.q}</p>
+        <div className="mt-6 border-t border-ink-700">
           {card.options.map((o, k) => {
             const state = picked === null ? "idle" : k === card.answer ? "right" : k === picked ? "wrong" : "muted";
             return (
-              <button key={k} onClick={() => answer(k)} disabled={picked !== null} className={cx("flex items-start gap-3 rounded-xl border px-3 py-2.5 text-left text-[13px] transition-colors", state === "idle" && "border-ink-600 bg-ink-850 hover:border-cyan-400/40 hover:bg-ink-800", state === "right" && "border-emerald-400/60 bg-emerald-400/10 text-emerald-100", state === "wrong" && "border-rose-400/60 bg-rose-400/10 text-rose-100", state === "muted" && "border-ink-700 opacity-50")}>
-                <span className="mt-px grid size-5 shrink-0 place-items-center rounded-md border border-ink-600 font-mono text-[10px] text-zinc-400">{String.fromCharCode(65 + k)}</span>
+              <button key={k} type="button" onClick={() => answer(k)} disabled={picked !== null} className={cx("flex w-full items-baseline gap-4 border-b border-ink-700 px-1 py-3.5 text-left text-base transition-colors", state === "idle" && "text-silk-200 hover:bg-ink-900", state === "right" && "text-good-300", state === "wrong" && "text-bad-300", state === "muted" && "text-silk-500")}>
+                <span className="w-4 shrink-0 text-sm text-silk-500">{String.fromCharCode(65 + k)}</span>
                 <span className="flex-1">{o}</span>
-                {state === "right" && <CheckCircle2 className="size-4 shrink-0 text-emerald-300" />}
-                {state === "wrong" && <XCircle className="size-4 shrink-0 text-rose-300" />}
+                {state === "right" && <span className="shrink-0 text-xs">correct</span>}
+                {state === "wrong" && <span className="shrink-0 text-xs">your answer</span>}
               </button>
             );
           })}
         </div>
         {picked !== null && (
-          <div className="animate-rise mt-4 rounded-xl border border-ink-700 bg-ink-850 p-3">
-            <div className={cx("mb-1 text-sm font-semibold", picked === card.answer ? "text-emerald-300" : "text-rose-300")}>{picked === card.answer ? "Correct" : `The answer is ${String.fromCharCode(65 + card.answer)}`}</div>
-            <p className="text-[12.5px] leading-relaxed text-zinc-300">{card.why}</p>
-            <div className="mt-3 flex justify-end">
-              <Button variant="primary" size="sm" onClick={() => (setI((x) => x + 1), setPicked(null))}>
-                Next scenario <ChevronRight className="size-3.5" />
-              </Button>
-            </div>
+          <div className="mt-5">
+            <p className="max-w-[70ch] text-base leading-relaxed text-silk-300">{card.why}</p>
+            <Button variant="primary" className="mt-5" onClick={() => (setI((x) => x + 1), setPicked(null))}>
+              Next question
+            </Button>
           </div>
         )}
       </div>
-      <p className="text-center text-[11px] text-zinc-500">
-        Card {(i % deck.length) + 1} of {deck.length} · {FLASH.length} scenarios in total
-      </p>
     </div>
   );
 }
@@ -264,26 +279,30 @@ export default function ArenaModule() {
     }
   }, []);
   const acc = arena.answered ? Math.round((arena.correct / arena.answered) * 100) : 0;
+  const reset = () => {
+    const before = arena;
+    useWorkspace.getState().updateArena(() => ({ solved: [], attempts: 0, streak: 0, bestStreak: 0, answered: 0, correct: 0, xp: 0 }));
+    useRuntime.getState().toast("Progress reset", "info", { label: "Undo", run: () => useWorkspace.getState().updateArena(() => before) });
+  };
   return (
-    <div className="mx-auto flex max-w-7xl flex-col gap-3 p-3 md:p-4">
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-        <Stat label="XP" value={arena.xp.toLocaleString()} tone="cyan" />
-        <Stat label="SQL solved" value={arena.solved.length} tone="emerald" sub={`${arena.attempts} submissions`} />
-        <Stat label="Design streak" value={<span className="flex items-center gap-1"><Flame className="size-4 text-amber-400" />{arena.streak}</span>} tone="amber" sub={`best ${arena.bestStreak}`} />
-        <Stat label="Design accuracy" value={`${acc}%`} sub={`${arena.correct}/${arena.answered} answered`} />
+    <Page className="gap-6">
+      <div className="flex flex-wrap items-center gap-3 border-b border-ink-700">
+        <Tabs label="Kind of practice" value={mode} onChange={setMode} className="-mb-px" items={[{ id: "sql", label: "SQL on your tables" }, { id: "design", label: "System design" }]} />
+        {arena.xp + arena.attempts + arena.answered > 0 && (
+          <Button size="sm" variant="ghost" className="ml-auto" onClick={reset}>
+            Reset progress
+          </Button>
+        )}
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Tabs value={mode} onChange={setMode} items={[{ id: "sql", label: "Live SQL Challenge", icon: <Swords className="size-3.5" /> }, { id: "design", label: "System Design Flash", icon: <Brain className="size-3.5" /> }]} />
-        <button onClick={() => confirm("Reset XP, streaks and solved challenges?") && useWorkspace.getState().updateArena(() => ({ solved: [], attempts: 0, streak: 0, bestStreak: 0, answered: 0, correct: 0, xp: 0 }))} className="ml-auto inline-flex items-center gap-1 text-[11px] text-zinc-500 hover:text-zinc-300">
-          <RotateCcw className="size-3" /> Reset progress
-        </button>
-      </div>
-      {mode === "sql" ? <SqlChallenge /> : <DesignFlash />}
-      {mode === "sql" && useRuntime.getState().dbStatus === "loading" && (
-        <div className="flex items-center gap-2 text-xs text-zinc-500">
-          <Loader2 className="size-3 animate-spin" /> Loading tables into DuckDB…
-        </div>
+      {arena.xp + arena.attempts + arena.answered > 0 && (
+        <Stats>
+          <Stat label="Points" value={arena.xp.toLocaleString()} />
+          <Stat label="SQL solved" value={arena.solved.length} sub={`in ${arena.attempts} tries`} />
+          <Stat label="Design answers right" value={`${acc}%`} sub={`${arena.correct} of ${arena.answered}`} />
+          <Stat label="In a row" value={arena.streak} sub={`best ${arena.bestStreak}`} />
+        </Stats>
       )}
-    </div>
+      {mode === "sql" ? <SqlChallenge /> : <DesignFlash />}
+    </Page>
   );
 }

@@ -1,10 +1,10 @@
 "use client";
-import { Bot, CheckCircle2, KeyRound, Monitor, Palette, Server, Trash2, X, XCircle } from "lucide-react";
 import { THEMES } from "@/lib/themes";
 import { useState } from "react";
 import { AiError, chat, listModels } from "@/lib/ai/client";
-import { useRuntime, useSettings, useWorkspace } from "@/lib/store";
-import { Button, cx } from "./ui";
+import { useSettings } from "@/lib/store";
+import { installApp, usePwa } from "./Pwa";
+import { Button, cx, Dialog, fieldClass, Notice, Segmented } from "./ui";
 
 const PRESETS = [
   { label: "OpenAI", baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" },
@@ -18,6 +18,7 @@ const IS_STATIC = process.env.NEXT_PUBLIC_STATIC_EXPORT === "1";
 
 export default function SettingsModal() {
   const s = useSettings();
+  const pwa = usePwa();
   const [test, setTest] = useState<{ state: "idle" | "running" | "ok" | "err"; msg?: string }>({ state: "idle" });
   const [models, setModels] = useState<{ state: "idle" | "loading" | "ok" | "err"; list: string[]; msg?: string }>({ state: "idle", list: [] });
   if (!s.settingsOpen) return null;
@@ -46,145 +47,125 @@ export default function SettingsModal() {
       } else setTest({ state: "err", msg });
     }
   };
-  const field = "h-9 w-full rounded-lg border border-ink-600 bg-ink-850 px-3 text-sm text-zinc-100 outline-none focus:border-cyan-400/60 font-mono";
+  const ios = typeof navigator !== "undefined" && /iPhone|iPad/.test(navigator.userAgent);
+  const label = "mb-1.5 block text-xs font-medium text-silk-300";
   return (
-    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/60 backdrop-blur-sm sm:items-center sm:p-4" onClick={close}>
-      <div className="animate-rise max-h-[92dvh] w-full max-w-lg overflow-auto rounded-t-2xl border border-ink-600 bg-ink-900 shadow-2xl sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center gap-2 border-b border-ink-700 px-4 py-3">
-          <Bot className="size-4 text-cyan-400" />
-          <h2 className="text-sm font-semibold">Settings</h2>
-          <button onClick={close} className="ml-auto rounded-md p-1 text-zinc-500 hover:bg-ink-800 hover:text-zinc-200" aria-label="Close">
-            <X className="size-4" />
-          </button>
-        </div>
-        <div className="space-y-5 p-4">
-          <div>
-            <div className="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-zinc-400">
-              <Palette className="size-3" /> Theme
-            </div>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {THEMES.map((t) => (
-                <button key={t.id} onClick={() => s.set({ theme: t.id })} className={cx("rounded-xl border p-2 text-left transition-colors", s.theme === t.id ? "border-cyan-400/60 ring-1 ring-cyan-400/30" : "border-ink-600 hover:border-zinc-600")}>
-                  <div className="mb-1.5 flex h-8 overflow-hidden rounded-md border border-black/10" style={{ background: t.swatch[0] }}>
-                    <div className="m-1 w-1/2 rounded" style={{ background: t.swatch[1] }} />
-                    <div className="m-1 ml-auto w-3 rounded-full" style={{ background: t.swatch[2] }} />
-                  </div>
-                  <div className="text-xs font-semibold text-zinc-100">{t.label}</div>
-                  <div className="text-[10px] leading-tight text-zinc-500">{t.blurb}</div>
+    <Dialog size="lg" title="Settings" onClose={close}>
+      <div className="divide-y divide-ink-700">
+        <section className="px-5 py-5">
+          <h3 className="text-sm font-semibold text-silk-100">Theme</h3>
+          <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-3">
+            {THEMES.map((t) => {
+              const on = s.theme === t.id;
+              return (
+                <button key={t.id} type="button" aria-pressed={on} onClick={() => s.set({ theme: t.id })} className="group rounded-md text-left">
+                  <span className={cx("relative block h-16 overflow-hidden rounded-md border transition-colors", on ? "border-thread-400" : "border-ink-600 group-hover:border-silk-600")} style={{ background: t.swatch[0] }}>
+                    <span className="absolute inset-y-0 left-0 w-1/3" style={{ background: t.swatch[1] }} />
+                    <span className="absolute top-1/2 left-0 h-[2px] w-full" style={{ background: t.swatch[2] }} />
+                  </span>
+                  <span className={cx("mt-2 block text-sm font-medium", on ? "text-thread-200" : "text-silk-100")}>{t.label}</span>
+                  <span className="block text-xs text-silk-500">{t.blurb}</span>
                 </button>
-              ))}
-            </div>
-            <button onClick={() => s.set({ theme: "system" })} className={cx("mt-2 flex w-full items-center gap-2 rounded-lg border px-2.5 py-2 text-xs", s.theme === "system" ? "border-cyan-400/60 text-cyan-300" : "border-ink-600 text-zinc-400 hover:text-zinc-200")}>
-              <Monitor className="size-3.5" /> Match my device (Midnight when dark, Paper when light)
-            </button>
+              );
+            })}
           </div>
+          <label className="mt-5 flex items-center gap-2.5 text-sm text-silk-200">
+            <input type="checkbox" checked={s.theme === "system"} onChange={(e) => s.set({ theme: e.target.checked ? "system" : "bottle" })} />
+            Follow this device: Bottle when it is dark, Porcelain when it is light
+          </label>
+        </section>
 
-          <div className="mb-1 flex items-center gap-1.5 border-t border-ink-700 pt-4 text-[11px] font-medium text-zinc-400">
-            <Bot className="size-3" /> AI
+        <section className="px-5 py-5">
+          <h3 className="text-sm font-semibold text-silk-100">On this device</h3>
+          <div className="mt-2 flex flex-wrap items-center gap-3">
+            <p className="min-w-0 flex-1 basis-64 text-sm leading-relaxed text-silk-400">
+              {pwa.installed ? "dataloom is installed and opens in its own window." : pwa.install ? "Install dataloom to open it from your home screen or dock, in its own window." : ios ? "To install, open the Share menu in Safari and choose Add to Home Screen." : "To install, use your browser's menu and choose Install or Add to home screen."}{" "}
+              {pwa.offline === "ready" ? "Everything is saved for offline use." : pwa.offline === "preparing" ? "Saving the app for offline use. That is about 40 MB, once." : ""}
+            </p>
+            {pwa.install && (
+              <Button variant="primary" onClick={installApp}>
+                Install
+              </Button>
+            )}
           </div>
-          <div className="grid grid-cols-2 gap-2">
-            {(["demo", "live"] as const).map((m) => (
-              <button key={m} onClick={() => s.set({ aiMode: m })} className={cx("rounded-xl border p-3 text-left transition-colors", s.aiMode === m ? (m === "demo" ? "border-amber-400/50 bg-amber-400/10" : "border-emerald-400/50 bg-emerald-400/10") : "border-ink-600 bg-ink-850 hover:border-ink-600/80")}>
-                <div className={cx("text-sm font-semibold", m === "demo" ? "text-amber-300" : "text-emerald-300")}>{m === "demo" ? "Demo / Mock" : "Live AI"}</div>
-                <div className="mt-0.5 text-[11px] leading-snug text-zinc-400">{m === "demo" ? "No key needed. Schema-aware generator built into the app." : "Any OpenAI-compatible endpoint, using your key."}</div>
-              </button>
-            ))}
-          </div>
+        </section>
 
-          <div className={cx("space-y-3", s.aiMode === "demo" && "opacity-60")}>
-            <div>
-              <div className="mb-1.5 text-[11px] font-medium text-zinc-400">Presets</div>
-              <div className="flex flex-wrap gap-1.5">
-                {PRESETS.map((p) => (
-                  <button key={p.label} onClick={() => s.set({ baseUrl: p.baseUrl, model: p.model })} className={cx("rounded-md border px-2 py-1 text-[11px]", s.baseUrl === p.baseUrl ? "border-cyan-400/40 bg-cyan-400/10 text-cyan-300" : "border-ink-600 text-zinc-400 hover:text-zinc-200")}>
-                    {p.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <label className="block">
-              <span className="mb-1 block text-[11px] font-medium text-zinc-400">Base URL</span>
-              <input className={field} value={s.baseUrl} onChange={(e) => s.set({ baseUrl: e.target.value })} placeholder="https://api.openai.com/v1" />
-            </label>
-            <label className="block">
-              <span className="mb-1 flex items-center gap-1.5 text-[11px] font-medium text-zinc-400">
-                <KeyRound className="size-3" /> API key
-              </span>
-              <input className={field} type="password" autoComplete="off" value={s.apiKey} onChange={(e) => s.set({ apiKey: e.target.value })} placeholder="sk-…" />
-            </label>
-            <label className="block">
-              <span className="mb-1 block text-[11px] font-medium text-zinc-400">Model</span>
-              <div className="flex gap-2">
-                <input className={field} value={s.model} onChange={(e) => s.set({ model: e.target.value })} placeholder="gpt-4o-mini" />
-                <Button size="sm" className="h-9 shrink-0" onClick={loadModels} loading={models.state === "loading"} disabled={s.aiMode === "demo"} title="List the models your key can use">
-                  Load models
-                </Button>
-              </div>
-            </label>
-            {models.state === "ok" && (
-              <div className="max-h-36 overflow-auto rounded-lg border border-ink-700 bg-ink-850 p-1.5">
-                {models.list.length === 0 && <div className="p-1 text-[11px] text-zinc-500">The endpoint listed no chat models.</div>}
-                <div className="flex flex-wrap gap-1">
-                  {models.list.map((m) => (
-                    <button key={m} onClick={() => (s.set({ model: m }), setTest({ state: "idle" }))} className={cx("rounded-md border px-2 py-1 font-mono text-[11px]", s.model === m ? "border-cyan-400/50 bg-cyan-400/10 text-cyan-300" : "border-ink-600 text-zinc-400 hover:text-zinc-200")}>
-                      {m}
+        <section className="px-5 py-5">
+          <div className="flex flex-wrap items-center gap-3">
+            <h3 className="text-sm font-semibold text-silk-100">Writing SQL from a question</h3>
+            <Segmented label="Who writes the SQL" className="sm:ml-auto" value={s.aiMode} onChange={(m) => s.set({ aiMode: m })} items={[{ id: "demo", label: "Built-in writer" }, { id: "live", label: "My AI model" }]} />
+          </div>
+          <p className="mt-2 max-w-[66ch] text-sm leading-relaxed text-silk-400">{s.aiMode === "demo" ? "The built-in writer works offline, needs no key and costs nothing. It understands common questions about totals, trends, top lists, cohorts and missing records." : "Questions and your table definitions are sent to the endpoint below, using your key. Rows are only sent as a two-row sample."}</p>
+          {s.aiMode === "live" && (
+            <div className="mt-4 space-y-4">
+              <div>
+                <span className={label}>Provider</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {PRESETS.map((p) => (
+                    <button key={p.label} type="button" aria-pressed={s.baseUrl === p.baseUrl} onClick={() => s.set({ baseUrl: p.baseUrl, model: p.model })} className={cx("rounded border px-2.5 py-1 text-xs transition-colors pointer-coarse:py-2", s.baseUrl === p.baseUrl ? "border-thread-500 bg-thread-400/10 text-thread-200" : "border-ink-600 text-silk-400 hover:text-silk-100")}>
+                      {p.label}
                     </button>
                   ))}
                 </div>
               </div>
-            )}
-            {models.state === "err" && <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-2 text-[11px] break-words text-rose-300">Could not list models: {models.msg}</div>}
-            {!IS_STATIC && (
-              <label className="flex items-start gap-2 rounded-lg border border-ink-700 bg-ink-850 p-2.5 text-xs text-zinc-300">
-                <input type="checkbox" checked={s.useServerRoute} onChange={(e) => s.set({ useServerRoute: e.target.checked })} className="mt-0.5 accent-cyan-400" />
-                <span>
-                  <span className="flex items-center gap-1 font-medium">
-                    <Server className="size-3" /> Send through this server&apos;s /api/ai route
-                  </span>
-                  <span className="text-zinc-500">Avoids browser CORS limits. The server can also hold the key in AI_API_KEY.</span>
-                </span>
+              <label className="block">
+                <span className={label}>Address</span>
+                <input className={cx(fieldClass, "font-mono text-xs")} value={s.baseUrl} onChange={(e) => s.set({ baseUrl: e.target.value })} placeholder="https://api.openai.com/v1" />
               </label>
-            )}
-            <p className="text-[11px] leading-relaxed text-zinc-500">
-              Your key stays in this browser&apos;s local storage and is sent only to the endpoint above.
-              {IS_STATIC ? " This copy is a static site, so requests go straight from your browser; the endpoint must allow CORS (OpenAI, OpenRouter, Groq and Gemini do)." : ""}
-            </p>
-            <div className="flex flex-wrap items-start gap-2">
-              <Button size="sm" onClick={runTest} loading={test.state === "running"} disabled={s.aiMode === "demo"}>
-                Test connection
-              </Button>
-              {test.state === "ok" && (
-                <span className="flex items-center gap-1 pt-1 text-xs text-emerald-300">
-                  <CheckCircle2 className="size-3.5" /> Connected: {test.msg}
-                </span>
+              <label className="block">
+                <span className={label}>API key</span>
+                <input className={cx(fieldClass, "font-mono text-xs")} type="password" autoComplete="off" value={s.apiKey} onChange={(e) => s.set({ apiKey: e.target.value })} />
+              </label>
+              <div>
+                <label htmlFor="ai-model" className={label}>
+                  Model
+                </label>
+                <div className="flex gap-2">
+                  <input id="ai-model" className={cx(fieldClass, "font-mono text-xs")} value={s.model} onChange={(e) => s.set({ model: e.target.value })} />
+                  <Button onClick={loadModels} loading={models.state === "loading"}>
+                    List models
+                  </Button>
+                </div>
+              </div>
+              {models.state === "ok" && (
+                <div className="max-h-40 overflow-auto rounded-md border border-ink-700 p-2">
+                  {models.list.length === 0 && <p className="p-1 text-sm text-silk-500">The endpoint listed no chat models.</p>}
+                  <div className="flex flex-wrap gap-1.5">
+                    {models.list.map((m) => (
+                      <button key={m} type="button" aria-pressed={s.model === m} onClick={() => (s.set({ model: m }), setTest({ state: "idle" }))} className={cx("rounded border px-2 py-1 font-mono text-2xs", s.model === m ? "border-thread-500 bg-thread-400/10 text-thread-200" : "border-ink-600 text-silk-400 hover:text-silk-100")}>
+                        {m}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               )}
-              {test.state === "err" && (
-                <span className="flex min-w-0 flex-1 basis-56 items-start gap-1 pt-1 text-xs break-words text-rose-300">
-                  <XCircle className="mt-0.5 size-3.5 shrink-0" /> <span>{test.msg}</span>
-                </span>
+              {models.state === "err" && <Notice tone="rose">The models couldn&apos;t be listed: {models.msg}</Notice>}
+              {!IS_STATIC && (
+                <label className="flex items-start gap-2.5 text-sm text-silk-200">
+                  <input type="checkbox" checked={s.useServerRoute} onChange={(e) => s.set({ useServerRoute: e.target.checked })} className="mt-0.5" />
+                  <span>
+                    Send through this server
+                    <span className="block text-xs text-silk-500">Helps when the provider blocks requests from browsers. The server can also hold the key in AI_API_KEY.</span>
+                  </span>
+                </label>
               )}
+              <div className="flex flex-wrap items-center gap-3">
+                <Button onClick={runTest} loading={test.state === "running"}>
+                  Test it
+                </Button>
+                <span className="min-w-0 flex-1 text-xs break-words text-silk-500">
+                  {test.state === "ok" ? <span className="text-good-300">It works. The model said: {test.msg}</span> : test.state === "err" ? <span className="text-bad-300">{test.msg}</span> : "Your key stays in this browser and goes only to the address above."}
+                </span>
+              </div>
             </div>
-          </div>
+          )}
+        </section>
 
-          <div className="border-t border-ink-700 pt-4">
-            <div className="mb-2 text-[11px] font-medium text-zinc-400">Workspace data</div>
-            <Button
-              size="sm"
-              variant="danger"
-              onClick={() => {
-                if (!confirm("Reset the workspace? Saved snippets, uploaded tables, history and arena progress will be cleared from this browser.")) return;
-                localStorage.removeItem("dataloom-workspace");
-                indexedDB.deleteDatabase("keyval-store");
-                useRuntime.getState().toast("Workspace reset", "info");
-                setTimeout(() => location.reload(), 300);
-              }}
-            >
-              <Trash2 className="size-3.5" /> Reset workspace
-            </Button>
-            <span className="ml-2 text-[11px] text-zinc-500">{useWorkspace.getState().savedSnippets.length} saved snippets</span>
-          </div>
-        </div>
+        <section className="flex flex-wrap items-center gap-3 px-5 py-5">
+          <p className="min-w-0 flex-1 basis-64 text-sm leading-relaxed text-silk-400">Tables, files and mappings live in this browser. Back them up, move them to another device or delete them under Workspaces.</p>
+          <Button onClick={() => s.set({ settingsOpen: false, workspacesOpen: true })}>Workspaces and backup</Button>
+        </section>
       </div>
-    </div>
+    </Dialog>
   );
 }

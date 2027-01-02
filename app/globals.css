@@ -1,187 +1,412 @@
 @import "tailwindcss";
 @import "@xyflow/react/dist/style.css";
 
+/* Colour names are roles, not hues:
+ *   ink     surfaces, from the field (950) up to borders (600)
+ *   silk    text, from strongest (100) to disabled (600)
+ *   thread  the single accent that marks what is active or selected
+ *   good / warn / bad / note   states
+ * Every theme below redefines these roles and nothing else. */
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --color-ink-950: #07090c;
-  --color-ink-900: #0c0f14;
-  --color-ink-850: #10141a;
-  --color-ink-800: #151a21;
-  --color-ink-700: #1e252e;
-  --color-ink-600: #2a323d;
+  --font-sans: "Mona Sans Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "Commit Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --text-2xs: 11.5px;
+  --text-2xs--line-height: 1.45;
+  --text-xs: 12.5px;
+  --text-xs--line-height: 1.5;
+  --text-sm: 13.5px;
+  --text-sm--line-height: 1.5;
+  --text-base: 15px;
+  --text-base--line-height: 1.55;
+  --text-lg: 18px;
+  --text-lg--line-height: 1.35;
+  --text-xl: 23px;
+  --text-xl--line-height: 1.25;
+  --text-2xl: 32px;
+  --text-2xl--line-height: 1.14;
+
+  --color-ink-950: #101c18;
+  --color-ink-900: #14221d;
+  --color-ink-850: #192923;
+  --color-ink-800: #20332b;
+  --color-ink-700: #294037;
+  --color-ink-600: #3b574b;
+
+  --color-silk-100: #f5f3ec;
+  --color-silk-200: #e3e3da;
+  --color-silk-300: #c5ccc3;
+  --color-silk-400: #a3b0a8;
+  --color-silk-500: #87978e;
+  --color-silk-600: #5f7067;
+
+  --color-thread-100: #f6ebcf;
+  --color-thread-200: #ecd9ab;
+  --color-thread-300: #dfc183;
+  --color-thread-400: #cfab62;
+  --color-thread-500: #b08d48;
+  --color-thread-600: #8c6f37;
+
+  --color-good-100: #d9f2e4;
+  --color-good-200: #b4e4cb;
+  --color-good-300: #8fd6b2;
+  --color-good-400: #5fbd90;
+  --color-good-500: #4aa67b;
+  --color-good-950: #17332a;
+  --color-warn-100: #fde3cb;
+  --color-warn-200: #f9cba3;
+  --color-warn-300: #f3b07a;
+  --color-warn-400: #e6914e;
+  --color-warn-500: #cf7a38;
+  --color-bad-100: #fbdcd8;
+  --color-bad-200: #f6bfb9;
+  --color-bad-300: #f09f96;
+  --color-bad-400: #e27468;
+  --color-bad-500: #d05e52;
+  --color-bad-950: #3a2220;
+  --color-note-200: #cfd9f3;
+  --color-note-300: #b0c0ea;
+  --color-note-400: #8ca1da;
+
+  --color-primary: #f5f3ec;
+  --color-primary-hover: #ffffff;
+  --color-primary-ink: #14221d;
 }
 
 :root {
   color-scheme: dark;
-  --edge: #3f4a57;
-  --edge-dim: #1e252e;
-  --dot: #1e252e;
-  --snippet: #7c3aed;
+  --edge: #4d6b5e;
+  --edge-dim: #223630;
+  --dot: #223630;
+  --weave-1: #1f4738;
+  --weave-2: #285746;
+  --weave-3: #183a2d;
+  --weave-4: #326653;
+  --weft: #16352a;
+  --zari: #d9b56a;
+  --map-thread: #efece2;
+  --syn-keyword: #dfc183;
+  --syn-type: #b0c0ea;
+  --syn-string: #a5d9bd;
+  --syn-number: #f0b48a;
+  --syn-comment: #768a7f;
+  --syn-func: #e9dcc0;
+  --shade: 0 0 0;
 }
 
-/* ---------- themes ----------
- * Tailwind v4 utilities read colours from CSS variables, so each theme only
- * redefines the palette. Light themes invert the ink/zinc scales and darken
- * the accent shades used for text. */
-[data-theme="graphite"] {
-  --color-ink-950: #0e0e10;
-  --color-ink-900: #161618;
-  --color-ink-850: #1b1b1e;
-  --color-ink-800: #222226;
-  --color-ink-700: #2e2e33;
-  --color-ink-600: #3c3c42;
-  --edge: #4a4a52;
-  --edge-dim: #26262b;
-  --dot: #26262b;
+[data-theme="indigo"] {
+  --color-ink-950: #12162b;
+  --color-ink-900: #171c35;
+  --color-ink-850: #1c2240;
+  --color-ink-800: #242b4d;
+  --color-ink-700: #2f3861;
+  --color-ink-600: #465183;
+  --color-silk-100: #f3f4fa;
+  --color-silk-200: #dfe2ee;
+  --color-silk-300: #c3c9dd;
+  --color-silk-400: #a3abc6;
+  --color-silk-500: #8a93b2;
+  --color-silk-600: #616a8c;
+  --color-thread-100: #f4f7fd;
+  --color-thread-200: #e3e9f6;
+  --color-thread-300: #d5def1;
+  --color-thread-400: #c4d0ea;
+  --color-thread-500: #9eaed2;
+  --color-thread-600: #7484ae;
+  --color-good-950: #18352f;
+  --color-bad-950: #3b2230;
+  --color-primary-ink: #171c35;
+  --edge: #5b679a;
+  --edge-dim: #262d50;
+  --dot: #262d50;
+  --weave-1: #27336b;
+  --weave-2: #31407f;
+  --weave-3: #1f2a5a;
+  --weave-4: #3d4d92;
+  --weft: #1b2450;
+  --zari: #e6ecf9;
+  --map-thread: #e3a47d;
+  --syn-keyword: #d5def1;
+  --syn-type: #9fb4f0;
+  --syn-string: #a5d9c5;
+  --syn-number: #f0b48a;
+  --syn-comment: #747ea3;
+  --syn-func: #e6d9f0;
 }
-[data-theme="nightfall"] {
-  --color-ink-950: #0b0a1a;
-  --color-ink-900: #12112a;
-  --color-ink-850: #171633;
-  --color-ink-800: #1d1b3d;
-  --color-ink-700: #2a2752;
-  --color-ink-600: #383466;
-  --color-cyan-100: #ede9fe;
-  --color-cyan-200: #ddd6fe;
-  --color-cyan-300: #c4b5fd;
-  --color-cyan-400: #a78bfa;
-  --color-cyan-500: #8b5cf6;
-  --color-cyan-600: #7c3aed;
-  --edge: #4b4680;
-  --edge-dim: #221f45;
-  --dot: #221f45;
-  --snippet: #f472b6;
+[data-theme="mulberry"] {
+  --color-ink-950: #1e131a;
+  --color-ink-900: #251821;
+  --color-ink-850: #2c1d27;
+  --color-ink-800: #3a2632;
+  --color-ink-700: #4a3241;
+  --color-ink-600: #674759;
+  --color-silk-100: #f8f1f1;
+  --color-silk-200: #e9dedf;
+  --color-silk-300: #d3c3c7;
+  --color-silk-400: #b8a4ab;
+  --color-silk-500: #a08b94;
+  --color-silk-600: #75606a;
+  --color-thread-100: #fbe8df;
+  --color-thread-200: #f3d2c4;
+  --color-thread-300: #eabda9;
+  --color-thread-400: #dfa993;
+  --color-thread-500: #bd8672;
+  --color-thread-600: #966757;
+  --color-good-950: #1f3a2f;
+  --color-bad-950: #4a2023;
+  --color-primary-ink: #251821;
+  --edge: #7d5a6c;
+  --edge-dim: #3a2833;
+  --dot: #3a2833;
+  --weave-1: #5d2740;
+  --weave-2: #70314f;
+  --weave-3: #4b1f33;
+  --weave-4: #833e5d;
+  --weft: #43192d;
+  --zari: #ecbfa9;
+  --map-thread: #f3ecec;
+  --syn-keyword: #eabda9;
+  --syn-type: #c3b8ec;
+  --syn-string: #acd6bd;
+  --syn-number: #f3b07a;
+  --syn-comment: #94808a;
+  --syn-func: #f0dcc9;
 }
-[data-theme="paper"],
-[data-theme="sandstone"],
-[data-theme="arctic"] {
+[data-theme="onyx"] {
+  --color-ink-950: #000000;
+  --color-ink-900: #0b0b0a;
+  --color-ink-850: #131312;
+  --color-ink-800: #1d1d1c;
+  --color-ink-700: #2a2a28;
+  --color-ink-600: #434340;
+  --color-silk-100: #f6f5f2;
+  --color-silk-200: #e2e1dc;
+  --color-silk-300: #c6c5bf;
+  --color-silk-400: #a5a49e;
+  --color-silk-500: #8b8a84;
+  --color-silk-600: #5f5e5a;
+  --color-thread-100: #f6f5f1;
+  --color-thread-200: #eae8e2;
+  --color-thread-300: #dedcd5;
+  --color-thread-400: #cfccc4;
+  --color-thread-500: #a8a59d;
+  --color-thread-600: #7d7a73;
+  --color-good-950: #10291e;
+  --color-bad-950: #33191a;
+  --color-primary-ink: #0b0b0a;
+  --edge: #5b5b57;
+  --edge-dim: #242422;
+  --dot: #242422;
+  --weave-1: #2c2c2a;
+  --weave-2: #393936;
+  --weave-3: #20201f;
+  --weave-4: #484844;
+  --weft: #171716;
+  --zari: #e5e2da;
+  --map-thread: #b99f66;
+  --syn-keyword: #e9e5d9;
+  --syn-type: #a9bbe6;
+  --syn-string: #a3d3b6;
+  --syn-number: #eab088;
+  --syn-comment: #7b7a75;
+  --syn-func: #ddd3bd;
+}
+[data-theme="porcelain"],
+[data-theme="mist"] {
   color-scheme: light;
-  --color-zinc-100: #18181b;
-  --color-zinc-200: #27272a;
-  --color-zinc-300: #3f3f46;
-  --color-zinc-400: #52525b;
-  --color-zinc-500: #71717a;
-  --color-zinc-600: #a1a1aa;
-  --color-cyan-100: #164e63;
-  --color-cyan-200: #155e75;
-  --color-cyan-300: #0e7490;
-  --color-cyan-400: #0891b2;
-  --color-cyan-500: #0e7490;
-  --color-cyan-600: #0e7490;
-  --color-emerald-100: #064e3b;
-  --color-emerald-200: #065f46;
-  --color-emerald-300: #047857;
-  --color-emerald-400: #059669;
-  --color-emerald-500: #047857;
-  --color-emerald-950: #ecfdf5;
-  --color-amber-100: #78350f;
-  --color-amber-200: #92400e;
-  --color-amber-300: #b45309;
-  --color-amber-400: #d97706;
-  --color-amber-500: #b45309;
-  --color-rose-100: #881337;
-  --color-rose-200: #9f1239;
-  --color-rose-300: #be123c;
-  --color-rose-400: #e11d48;
-  --color-rose-500: #e11d48;
-  --color-rose-950: #fff1f2;
-  --color-violet-200: #5b21b6;
-  --color-violet-300: #6d28d9;
-  --color-violet-400: #7c3aed;
-  --color-pink-400: #db2777;
-  --color-sky-400: #0284c7;
-  --color-ink-950: #f4f5f7;
-  --color-ink-900: #ffffff;
-  --color-ink-850: #f6f7f9;
-  --color-ink-800: #eef0f3;
-  --color-ink-700: #e2e5ea;
-  --color-ink-600: #d0d5dc;
-  --edge: #9aa4b2;
-  --edge-dim: #e5e8ec;
-  --dot: #d6dae0;
+  --color-ink-950: #eef1ee;
+  --color-ink-900: #fbfcfb;
+  --color-ink-850: #f4f6f4;
+  --color-ink-800: #e9edea;
+  --color-ink-700: #dbe1dd;
+  --color-ink-600: #bcc8c1;
+  --color-silk-100: #0f1f19;
+  --color-silk-200: #1d2f28;
+  --color-silk-300: #384a42;
+  --color-silk-400: #4f6159;
+  --color-silk-500: #61726a;
+  --color-silk-600: #95a29b;
+  --color-thread-100: #443309;
+  --color-thread-200: #58420f;
+  --color-thread-300: #6d5317;
+  --color-thread-400: #8a6a22;
+  --color-thread-500: #a37f31;
+  --color-thread-600: #b99a55;
+  --color-good-100: #0c3a27;
+  --color-good-200: #115036;
+  --color-good-300: #17663f;
+  --color-good-400: #2b8257;
+  --color-good-500: #2b8257;
+  --color-good-950: #e4f3ea;
+  --color-warn-100: #5e2c05;
+  --color-warn-200: #7a3b0a;
+  --color-warn-300: #97490e;
+  --color-warn-400: #bb6220;
+  --color-warn-500: #bb6220;
+  --color-bad-100: #641a14;
+  --color-bad-200: #83231b;
+  --color-bad-300: #a32f25;
+  --color-bad-400: #c24639;
+  --color-bad-500: #c24639;
+  --color-bad-950: #fbeae8;
+  --color-note-200: #2b3f80;
+  --color-note-300: #39509b;
+  --color-note-400: #566fbd;
+  --color-primary: #17392e;
+  --color-primary-hover: #0f2a21;
+  --color-primary-ink: #f8fbf9;
+  --edge: #93a59b;
+  --edge-dim: #dde4df;
+  --dot: #d3dbd6;
+  --weave-1: #1f4d3c;
+  --weave-2: #2a5f4b;
+  --weave-3: #173e30;
+  --weave-4: #3a7560;
+  --weft: #14382b;
+  --zari: #e0bd72;
+  --map-thread: #f4f6f3;
+  --syn-keyword: #7a5a10;
+  --syn-type: #39509b;
+  --syn-string: #1c6b45;
+  --syn-number: #a04d12;
+  --syn-comment: #71827a;
+  --syn-func: #3b2f63;
+  --shade: 20 40 32;
 }
-[data-theme="sandstone"] {
-  --color-ink-950: #f5efe4;
-  --color-ink-900: #fffcf6;
-  --color-ink-850: #f8f2e7;
-  --color-ink-800: #f0e8da;
-  --color-ink-700: #e3d8c6;
-  --color-ink-600: #d3c4ab;
-  --color-zinc-100: #1c1917;
-  --color-zinc-200: #292524;
-  --color-zinc-300: #44403c;
-  --color-zinc-400: #57534e;
-  --color-zinc-500: #78716c;
-  --color-zinc-600: #a8a29e;
-  --color-cyan-100: #134e4a;
-  --color-cyan-200: #115e59;
-  --color-cyan-300: #0f766e;
-  --color-cyan-400: #0d9488;
-  --color-cyan-500: #0f766e;
-  --color-cyan-600: #0f766e;
-  --edge: #a8977c;
-  --edge-dim: #ece3d4;
-  --dot: #e0d4bf;
+[data-theme="mist"] {
+  --color-ink-950: #ebeff4;
+  --color-ink-900: #fbfcfd;
+  --color-ink-850: #f3f6f9;
+  --color-ink-800: #e7ecf2;
+  --color-ink-700: #d8dfe8;
+  --color-ink-600: #b8c4d3;
+  --color-silk-100: #121a2e;
+  --color-silk-200: #1f2940;
+  --color-silk-300: #3a465e;
+  --color-silk-400: #515d76;
+  --color-silk-500: #626e86;
+  --color-silk-600: #95a0b3;
+  --color-thread-100: #1a2a5b;
+  --color-thread-200: #24376f;
+  --color-thread-300: #2f4583;
+  --color-thread-400: #3d5496;
+  --color-thread-500: #566cab;
+  --color-thread-600: #8596c4;
+  --color-primary: #22305c;
+  --color-primary-hover: #182346;
+  --color-primary-ink: #f8fafd;
+  --edge: #8fa0b8;
+  --edge-dim: #dce3ec;
+  --dot: #d0d9e4;
+  --weave-1: #2a3a70;
+  --weave-2: #364884;
+  --weave-3: #212f5e;
+  --weave-4: #465998;
+  --weft: #1c2852;
+  --zari: #dfe7f7;
+  --map-thread: #eda97f;
+  --syn-keyword: #2f4583;
+  --syn-type: #7a3f86;
+  --syn-comment: #72809a;
+  --shade: 24 34 62;
 }
-[data-theme="arctic"] {
-  --color-ink-950: #eef3f8;
-  --color-ink-900: #ffffff;
-  --color-ink-850: #f3f7fb;
-  --color-ink-800: #e7eef6;
-  --color-ink-700: #d6e1ec;
-  --color-ink-600: #c2d1e0;
-  --color-zinc-100: #0f172a;
-  --color-zinc-200: #1e293b;
-  --color-zinc-300: #334155;
-  --color-zinc-400: #475569;
-  --color-zinc-500: #64748b;
-  --color-zinc-600: #94a3b8;
-  --color-cyan-100: #1e3a8a;
-  --color-cyan-200: #1e40af;
-  --color-cyan-300: #1d4ed8;
-  --color-cyan-400: #2563eb;
-  --color-cyan-500: #1d4ed8;
-  --color-cyan-600: #1d4ed8;
-  --edge: #8aa0b8;
-  --edge-dim: #dde6ef;
-  --dot: #cdd9e6;
+
+@utility display {
+  font-family: var(--font-sans);
+  font-stretch: 118%;
+  font-weight: 560;
+  letter-spacing: -0.014em;
 }
 
 html,
 body {
   height: 100%;
   background: var(--color-ink-950);
-  color: var(--color-zinc-200);
+  color: var(--color-silk-200);
   -webkit-tap-highlight-color: transparent;
 }
-
 body {
-  font-feature-settings: "cv11", "ss01";
+  font-size: 13.5px;
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overscroll-behavior: none;
 }
-
+::selection {
+  background: color-mix(in srgb, var(--color-thread-400) 34%, transparent);
+}
 * {
   scrollbar-width: thin;
   scrollbar-color: var(--color-ink-600) transparent;
 }
-
-.grid-bg {
-  background-image: radial-gradient(circle at 1px 1px, rgba(148, 163, 184, 0.09) 1px, transparent 0);
-  background-size: 22px 22px;
+:focus-visible {
+  outline: 2px solid var(--color-thread-400);
+  outline-offset: 2px;
+}
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline-offset: 0;
+}
+button,
+select,
+summary,
+[role="tab"] {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: not-allowed;
+}
+input[type="checkbox"] {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border: 1px solid var(--color-silk-600);
+  border-radius: 4px;
+  background: center / 12px no-repeat transparent;
+  transition: background-color 0.12s, border-color 0.12s;
+}
+input[type="checkbox"]:checked {
+  border-color: var(--color-primary);
+  background-color: var(--color-primary);
+}
+input[type="checkbox"]:checked::after {
+  content: "";
+  display: block;
+  width: 5px;
+  height: 9px;
+  margin: 1px auto 0;
+  border: solid var(--color-primary-ink);
+  border-width: 0 1.6px 1.6px 0;
+  transform: rotate(42deg);
+}
+input[type="checkbox"]:disabled {
+  opacity: 0.5;
+}
+/* a finer line suits the type */
+.lucide {
+  stroke-width: 1.6;
 }
 
-/* React Flow, dark */
+/* React Flow */
 .react-flow {
   --xy-background-color: transparent;
   --xy-node-background-color: transparent;
   --xy-edge-stroke: var(--edge);
-  --xy-edge-stroke-selected: var(--color-cyan-400);
+  --xy-edge-stroke-selected: var(--color-thread-400);
   --xy-minimap-background-color: var(--color-ink-900);
-  --xy-controls-button-background-color: var(--color-ink-800);
-  --xy-controls-button-background-color-hover: var(--color-ink-700);
-  --xy-controls-button-color: var(--color-zinc-400);
-  --xy-controls-button-border-color: var(--color-ink-600);
+  --xy-controls-button-background-color: var(--color-ink-900);
+  --xy-controls-button-background-color-hover: var(--color-ink-800);
+  --xy-controls-button-color: var(--color-silk-400);
+  --xy-controls-button-border-color: var(--color-ink-700);
   --xy-attribution-background-color: transparent;
+}
+.react-flow__controls {
+  overflow: hidden;
+  border: 1px solid var(--color-ink-700);
+  border-radius: 8px;
+  box-shadow: none !important;
 }
 .react-flow__node {
   border: none !important;
@@ -204,7 +429,7 @@ body {
 /* CodeMirror */
 .cm-editor {
   height: 100%;
-  font-size: 12.5px;
+  font-size: 13px;
   background: transparent !important;
 }
 .cm-editor.cm-focused {
@@ -212,28 +437,62 @@ body {
 }
 .cm-scroller {
   font-family: var(--font-mono) !important;
-  line-height: 1.6 !important;
+  line-height: 1.65 !important;
 }
 .cm-gutters {
   background: transparent !important;
-  border-right: 1px solid var(--color-ink-700) !important;
-  color: var(--color-zinc-600) !important;
+  border-right: none !important;
+  color: var(--color-silk-600) !important;
 }
 .cm-activeLine,
 .cm-activeLineGutter {
-  background: rgba(34, 211, 238, 0.04) !important;
+  background: color-mix(in srgb, var(--color-thread-400) 6%, transparent) !important;
+}
+.cm-tooltip {
+  background: var(--color-ink-850) !important;
+  border: 1px solid var(--color-ink-600) !important;
+  border-radius: 6px;
+  color: var(--color-silk-200);
+}
+.cm-tooltip-autocomplete ul li[aria-selected] {
+  background: var(--color-ink-700) !important;
+  color: var(--color-silk-100) !important;
+}
+
+/* iOS zooms the page when a field's text is under 16px */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea,
+  .cm-content {
+    font-size: 16px !important;
+  }
 }
 
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(8px);
   }
-  to {
-    opacity: 1;
-    transform: none;
+}
+@keyframes sheet {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
   }
 }
 .animate-rise {
-  animation: rise 0.18s ease-out;
+  animation: rise 0.16s ease-out;
+}
+.animate-sheet {
+  animation: sheet 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

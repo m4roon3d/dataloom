@@ -300,6 +300,36 @@ export function toDuck(sqlIn: string, from: Dialect | "duckdb", tableNames: stri
   return { sql, notes: [...notes] };
 }
 
+/** A strptime format (%Y-%m-%d) in the notation of the target warehouse. */
+export function strptimeTo(fmt: string, d: Dialect): string {
+  if (d === "bigquery") return fmt;
+  const sfpg: Record<string, string> = { "%Y": "YYYY", "%y": "YY", "%m": "MM", "%d": "DD", "%H": "HH24", "%I": "HH12", "%M": "MI", "%S": "SS", "%b": "MON", "%B": d === "postgres" ? "MONTH" : "MMMM", "%f": d === "postgres" ? "US" : "FF", "%p": "AM" };
+  const spark: Record<string, string> = { "%Y": "yyyy", "%y": "yy", "%m": "MM", "%d": "dd", "%H": "HH", "%I": "hh", "%M": "mm", "%S": "ss", "%b": "MMM", "%B": "MMMM", "%f": "SSSSSS", "%p": "a" };
+  const map = d === "databricks" || d === "tsql" ? spark : sfpg;
+  return fmt.replace(/%[a-zA-Z]/g, (t) => map[t] ?? t);
+}
+
+/** T-SQL has no free-form date parser, so known formats map to a CONVERT style and run-together digits are split first. */
+export function tsqlParse(e: string, fmt: string, type: "DATE" | "DATETIME2" = "DATETIME2"): string {
+  const style: Record<string, number> = { "%Y-%m-%d": 23, "%Y%m%d": 112, "%d/%m/%Y": 103, "%m/%d/%Y": 101, "%d.%m.%Y": 104, "%d-%m-%Y": 105, "%m-%d-%Y": 110, "%d %b %Y": 106, "%Y-%m-%d %H:%M:%S": 120, "%Y-%m-%d %H:%M": 120, "%Y-%m-%dT%H:%M:%S": 126, "%Y/%m/%d": 111 };
+  if (style[fmt]) return `TRY_CONVERT(${type}, ${e}, ${style[fmt]})`;
+  if (fmt === "%Y%m%d%H%M%S" || fmt === "%Y%m%d%H%M") return `TRY_CONVERT(${type}, CONCAT(LEFT(${e}, 8), ' ', SUBSTRING(${e}, 9, 2), ':', SUBSTRING(${e}, 11, 2)${fmt.endsWith("%S") ? `, ':', SUBSTRING(${e}, 13, 2)` : ""}))`;
+  return `TRY_CONVERT(${type}, ${e}) /* format ${fmt}: add a CONVERT style if needed */`;
+}
+
+/** Type names and boolean literals inside CASTs, for expressions written in the neutral (DuckDB) form. */
+export function castTypes(sql: string, to: Dialect): string {
+  const t: Partial<Record<Dialect, Record<string, string>>> = {
+    bigquery: { VARCHAR: "STRING", DOUBLE: "FLOAT64", BIGINT: "INT64", INTEGER: "INT64", DECIMAL: "NUMERIC" },
+    databricks: { VARCHAR: "STRING" },
+    tsql: { VARCHAR: "NVARCHAR(4000)", DOUBLE: "FLOAT", TIMESTAMP: "DATETIME2", BOOLEAN: "BIT" },
+    postgres: { DOUBLE: "DOUBLE PRECISION" },
+    snowflake: { TIMESTAMP: "TIMESTAMP_NTZ", DOUBLE: "FLOAT" },
+  };
+  const map = t[to] ?? {};
+  return outsideStrings(sql, (s) => s.replace(/\bAS (VARCHAR|DOUBLE|BIGINT|INTEGER|DECIMAL|TIMESTAMP|BOOLEAN)(?=\)|\()/g, (m, x: string) => (map[x] ? `AS ${map[x]}` : m)));
+}
+
 const TS_UNIT: Record<string, string> = { day: "DAY", week: "WEEK", month: "MONTH", quarter: "QUARTER", year: "YEAR", hour: "HOUR", minute: "MINUTE", second: "SECOND" };
 
 /** Canonical (DuckDB) → target dialect. */
@@ -339,8 +369,45 @@ export function fromDuck(sqlIn: string, to: Dialect): TranslateResult {
     return _m;
   }));
 
-  sql = rewriteCalls(sql, ["DATE_TRUNC", "DATE_DIFF", "TRY_CAST", "COUNT_IF", "IF", "STRING_AGG", "LENGTH", "DATE_PART", "to_days", "to_months", "to_years"], (name, a) => {
+  sql = rewriteCalls(sql, ["DATE_TRUNC", "DATE_DIFF", "TRY_CAST", "COUNT_IF", "IF", "STRING_AGG", "LENGTH", "DATE_PART", "to_days", "to_months", "to_years", "TRY_STRPTIME", "STRPTIME", "STRFTIME", "SUBSTR", "INSTR", "LPAD", "RPAD", "LAST_DAY", "MOD", "CEIL", "CHR", "TRUNC"], (name, a) => {
     switch (name) {
+      case "TRY_STRPTIME":
+      case "STRPTIME": {
+        const f = a[1]?.match(/^'(.*)'$/)?.[1];
+        if (!f) return null;
+        const safe = name === "TRY_STRPTIME";
+        notes.add(`${name} → ${to === "bigquery" ? "PARSE_TIMESTAMP" : to === "tsql" ? "TRY_CONVERT" : "TO_TIMESTAMP"}`);
+        if (to === "bigquery") return `${safe ? "SAFE." : ""}PARSE_TIMESTAMP(${a[1]}, ${a[0]})`;
+        if (to === "snowflake") return `${safe ? "TRY_" : ""}TO_TIMESTAMP(${a[0]}, '${strptimeTo(f, to)}')`;
+        if (to === "tsql") return tsqlParse(a[0], f);
+        return `TO_TIMESTAMP(${a[0]}, '${strptimeTo(f, to)}')`;
+      }
+      case "STRFTIME": {
+        const f = a[1]?.match(/^'(.*)'$/)?.[1];
+        if (!f) return null;
+        if (to === "bigquery") return `FORMAT_TIMESTAMP(${a[1]}, ${a[0]})`;
+        if (to === "databricks") return `DATE_FORMAT(${a[0]}, '${strptimeTo(f, to)}')`;
+        if (to === "tsql") return `FORMAT(${a[0]}, '${strptimeTo(f, "databricks")}')`;
+        return `TO_CHAR(${a[0]}, '${strptimeTo(f, to)}')`;
+      }
+      case "SUBSTR":
+        return to === "tsql" ? `SUBSTRING(${a[0]}, ${a[1]}, ${a[2] ?? `LEN(${a[0]})`})` : null;
+      case "INSTR":
+        return to === "tsql" || to === "snowflake" ? `CHARINDEX(${a[1]}, ${a[0]})` : to === "postgres" ? `STRPOS(${a[0]}, ${a[1]})` : null;
+      case "LPAD":
+        return to === "tsql" ? `RIGHT(CONCAT(REPLICATE(${a[2] ?? "' '"}, ${a[1]}), ${a[0]}), ${a[1]})` : null;
+      case "RPAD":
+        return to === "tsql" ? `LEFT(CONCAT(${a[0]}, REPLICATE(${a[2] ?? "' '"}, ${a[1]})), ${a[1]})` : null;
+      case "LAST_DAY":
+        return to === "tsql" ? `EOMONTH(${a[0]})` : to === "postgres" ? `CAST(DATE_TRUNC('month', ${a[0]}) + INTERVAL '1 month' - INTERVAL '1 day' AS DATE)` : null;
+      case "MOD":
+        return to === "tsql" ? `(${a[0]} % ${a[1]})` : null;
+      case "CEIL":
+        return to === "tsql" ? `CEILING(${a[0]})` : null;
+      case "CHR":
+        return to === "tsql" ? `CHAR(${a[0]})` : null;
+      case "TRUNC":
+        return to === "tsql" ? `ROUND(${a[0]}, ${a[1] ?? "0"}, 1)` : null;
       case "DATE_TRUNC": {
         if (a.length !== 2) return null;
         const u = unitOf(a[0]);
